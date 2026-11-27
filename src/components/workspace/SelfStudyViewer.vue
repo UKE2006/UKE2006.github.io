@@ -22,8 +22,81 @@ async function toggleFullscreen() {
   }
 }
 
-function escapeAttribute(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+/**
+ * 把 HTML 里的相对资源地址改成 storage 的绝对地址。
+ * 注意不要用 <base>：base 会把目录里的 href="#s2" 锚点也解析到 storage 路径，
+ * 点击目录就会请求存储根路径并报 InvalidKey。
+ */
+function rewriteRelativeUrls(html: string, publicUrl: string): string {
+  const baseUrl = new URL('.', publicUrl);
+  const absolute = (value: string): string => {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.startsWith('#') || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(trimmed)) {
+      return value;
+    }
+    try {
+      return new URL(trimmed, baseUrl).href;
+    } catch {
+      return value;
+    }
+  };
+
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  for (const element of Array.from(doc.querySelectorAll('[src]'))) {
+    const value = element.getAttribute('src');
+    if (value) element.setAttribute('src', absolute(value));
+    const srcset = element.getAttribute('srcset');
+    if (srcset) element.setAttribute('srcset', rewriteSrcset(srcset, absolute));
+  }
+  for (const element of Array.from(doc.querySelectorAll('[poster]'))) {
+    const value = element.getAttribute('poster');
+    if (value) element.setAttribute('poster', absolute(value));
+  }
+  for (const element of Array.from(doc.querySelectorAll('link[href]'))) {
+    const rel = (element.getAttribute('rel') || '').toLowerCase();
+    if (rel.includes('stylesheet') || rel.includes('icon') || rel.includes('preload')) {
+      const value = element.getAttribute('href');
+      if (value) element.setAttribute('href', absolute(value));
+    }
+  }
+  for (const element of Array.from(doc.querySelectorAll('a[href]'))) {
+    const value = element.getAttribute('href');
+    if (value && !value.startsWith('#')) element.setAttribute('href', absolute(value));
+  }
+
+  // 沙箱 iframe 中原生 #锚点跳转不可用，注入一个点击代理用 scrollIntoView 处理目录链接
+  const anchorScript = doc.createElement('script');
+  anchorScript.textContent = `(function () {
+  function jump(event) {
+    var link = event.target && event.target.closest ? event.target.closest('a[href^="#"]') : null;
+    if (!link) return;
+    var href = link.getAttribute('href');
+    if (!href || href === '#') return;
+    var id = href.slice(1);
+    var target = document.getElementById(id) || document.getElementsByName(id)[0];
+    if (!target) return;
+    event.preventDefault();
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  document.addEventListener('click', jump, true);
+})();`;
+  doc.body.appendChild(anchorScript);
+
+  const doctype = /<!doctype[^>]*>/i.exec(html)?.[0] || '<!doctype html>';
+  return `${doctype}\n${doc.documentElement.outerHTML}`;
+}
+
+function rewriteSrcset(value: string, absolute: (url: string) => string): string {
+  return value
+    .split(',')
+    .map((part) => {
+      const pieces = part.trim().split(/\s+/);
+      if (pieces.length === 0) return part;
+      pieces[0] = absolute(pieces[0]);
+      return pieces.join(' ');
+    })
+    .join(', ');
 }
 
 onMounted(async () => {
@@ -54,13 +127,7 @@ onMounted(async () => {
       }
     }
 
-    const baseHref = new URL('.', publicUrl).href;
-    const baseTag = `<base href="${escapeAttribute(baseHref)}">`;
-    if (/<head[^>]*>/i.test(html)) {
-      html = html.replace(/<head[^>]*>/i, (match) => match + baseTag);
-    } else {
-      html = baseTag + html;
-    }
+    html = rewriteRelativeUrls(html, publicUrl);
 
     objectUrl = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     blobUrl.value = objectUrl;

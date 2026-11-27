@@ -3322,20 +3322,21 @@ html[data-theme='dark'] .note-content code {
   background: #fffaf0;
 }
 
-/* 前三名：低饱和渐变，避免太花哨 */
+/* 前三名：第 1 名更亮眼，第 2 名金→银，第 3 名金→铜 */
 .vp-card.top-1 {
-  border-color: #e0be63;
-  background: linear-gradient(135deg, #fffdf7 0%, #fff5dc 55%, #f8e8bd 100%);
+  border-color: #e0a800;
+  background: linear-gradient(135deg, #fff6b0 0%, #ffdf5c 28%, #ffc21f 62%, #ffe88a 100%);
+  box-shadow: 0 10px 30px rgba(224, 168, 0, 0.22), var(--shadow-sm);
 }
 
 .vp-card.top-2 {
-  border-color: #c7d2e0;
-  background: linear-gradient(135deg, #ffffff 0%, #f4f7fb 55%, #e7edf5 100%);
+  border-color: #cfd8e3;
+  background: linear-gradient(135deg, #fff4c2 0%, #f8e7b5 32%, #e5ebf3 68%, #d5dfeb 100%);
 }
 
 .vp-card.top-3 {
-  border-color: #ddb596;
-  background: linear-gradient(135deg, #fffdfb 0%, #fdf3ec 55%, #f7e4d6 100%);
+  border-color: #d3a27d;
+  background: linear-gradient(135deg, #fff3c4 0%, #f5dda7 32%, #e9c1a1 68%, #d9a77f 100%);
 }
 
 html[data-theme='dark'] .vp-card.medal-bronze {
@@ -3354,16 +3355,17 @@ html[data-theme='dark'] .vp-card.medal-gold {
 }
 
 html[data-theme='dark'] .vp-card.top-1 {
-  border-color: #8a6d2a;
-  background: linear-gradient(135deg, #2a2415 0%, #332b17 55%, #3a2f18 100%);
+  border-color: #d4a017;
+  background: linear-gradient(135deg, #4a3500 0%, #6b4c00 35%, #8a6200 70%, #4d3700 100%);
+  box-shadow: 0 10px 30px rgba(212, 160, 23, 0.18), var(--shadow-sm);
 }
 
 html[data-theme='dark'] .vp-card.top-2 {
-  border-color: #5b6b80;
-  background: linear-gradient(135deg, #1f2430 0%, #242b39 55%, #2a3343 100%);
+  border-color: #6b7a90;
+  background: linear-gradient(135deg, #3a2f14 0%, #30302a 36%, #26303e 100%);
 }
 
 html[data-theme='dark'] .vp-card.top-3 {
-  border-color: #8a5a3b;
-  background: linear-gradient(135deg, #2a1f19 0%, #33251d 55%, #3a2a20 100%);
+  border-color: #9a6745;
+  background: linear-gradient(135deg, #3a2f14 0%, #33261c 36%, #3d2519 100%);
 }

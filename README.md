@@ -190,6 +190,8 @@ repo: https://github.com/you/repo   # 可选：源码
 
 ## 部署到 GitHub Pages
 
+> 完整的「首次上线 + 以后修改注意事项」见 [DEPLOY.md](DEPLOY.md)。
+
 ### 第 0 步：先准备好 Supabase（工作区后端）
 
 站点的「主页 / 关于 / 项目 / 博客」不需要后端；但 DDL、课程、课表、VP、笔记、资料等工作区模块需要 Supabase。

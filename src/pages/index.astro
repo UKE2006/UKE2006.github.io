@@ -19,10 +19,29 @@ const modules = [
 
 <BaseLayout>
   <section class="wrap home-hero">
-    <p class="eyebrow">PERSONAL WORKSPACE</p>
-    <h1 class="home-title">
-      欢迎来到 <span class="hero__name">{SITE.title}</span>
-    </h1>
+    <div class="home-hero__text">
+      <p class="eyebrow">PERSONAL WORKSPACE</p>
+      <h1 class="home-title">
+        欢迎来到 <span class="hero__name">{SITE.title}</span>
+      </h1>
+    </div>
+    <a
+      class="home-avatar"
+      href={SITE.github}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`${SITE.author} 的 GitHub 主页`}
+      title="GitHub"
+    >
+      <img
+        src={SITE.avatar}
+        alt={`${SITE.author} 的 GitHub 头像`}
+        width="132"
+        height="132"
+        loading="eager"
+        referrerpolicy="no-referrer"
+      />
+    </a>
   </section>
 
   <section class="wrap home-dashboard-wrap">

@@ -15,6 +15,8 @@ export const SITE = {
   description: '自然语言处理学习者、算法竞赛选手，以及一些折腾记录。',
   email: '213240187@seu.edu.cn',
   github: 'https://github.com/UKE2006',
+  /** GitHub 头像（首页欢迎语右侧） */
+  avatar: 'https://avatars.githubusercontent.com/u/263136828?v=4',
   /** 部署后改成你的实际地址；Actions 部署时会用 SITE_URL 覆盖 astro.config 里的 site */
   url: 'https://yourname.github.io'
 };

@@ -27,7 +27,6 @@ const form = ref({
   kind: 'homework' as DdlKind,
   title: '',
   dueLocal: '',
-  category: '',
   notes: '',
   folderPath: ''
 });
@@ -151,7 +150,7 @@ const filteredItems = computed(() => {
   return items.value.filter((item) => {
     if (kindFilter.value !== 'all' && item.kind !== kindFilter.value) return false;
     if (!query) return true;
-    return [item.title, item.category, item.notes].some((value) =>
+    return [item.title, item.notes].some((value) =>
       String(value ?? '').toLowerCase().includes(query)
     );
   });
@@ -267,7 +266,6 @@ function openCreate() {
     kind: 'homework',
     title: '',
     dueLocal: defaultDueLocal(),
-    category: '',
     notes: '',
     folderPath: ''
   };
@@ -281,7 +279,6 @@ function openEdit(item: DdlItem) {
     kind: item.kind,
     title: item.title,
     dueLocal: toLocalInput(item.due_at),
-    category: item.category ?? '',
     notes: item.notes ?? '',
     folderPath: paths.value[item.id] ?? ''
   };
@@ -320,7 +317,6 @@ async function save() {
     const supabase = getSupabase();
     const basePayload = {
       title,
-      category: form.value.category.trim(),
       due_at: due.toISOString(),
       notes: form.value.notes
     };
@@ -421,7 +417,7 @@ async function copyPath(item: DdlItem) {
           >
             {{ filter.label }}
           </button>
-          <input v-model="search" class="ws-search" type="search" placeholder="搜索标题 / 分类 / 备注" />
+          <input v-model="search" class="ws-search" type="search" placeholder="搜索标题 / 备注" />
         </div>
         <div class="ws-toolbar-right">
           <span class="ws-summary">{{ activeCount }} 条进行中 / 共 {{ totalCount }} 条</span>
@@ -487,7 +483,6 @@ async function copyPath(item: DdlItem) {
                 <div class="ddl-top">
                   <span class="ddl-kind" :class="{ 'is-event': item.kind === 'event' }">{{ kindLabel(item) }}</span>
                   <h3 class="ddl-title">{{ item.title }}</h3>
-                  <span v-if="item.category" class="tag">{{ item.category }}</span>
                   <span class="ddl-status" :class="statusMeta(item).className">{{ statusMeta(item).label }}</span>
                   <span
                     v-if="item.status !== 'done'"
@@ -552,15 +547,9 @@ async function copyPath(item: DdlItem) {
               <input id="ddl-title" v-model="form.title" class="ws-input" maxlength="120" placeholder="例如：操作系统第三次实验报告" required />
             </div>
 
-            <div class="ws-field-row">
-              <div class="ws-field">
-                <label for="ddl-due">截止时间 *</label>
-                <input id="ddl-due" v-model="form.dueLocal" class="ws-input" type="datetime-local" required />
-              </div>
-              <div class="ws-field">
-                <label for="ddl-category">分类</label>
-                <input id="ddl-category" v-model="form.category" class="ws-input" maxlength="40" placeholder="例如：操作系统" />
-              </div>
+            <div class="ws-field">
+              <label for="ddl-due">截止时间 *</label>
+              <input id="ddl-due" v-model="form.dueLocal" class="ws-input" type="datetime-local" required />
             </div>
 
             <div class="ws-field">

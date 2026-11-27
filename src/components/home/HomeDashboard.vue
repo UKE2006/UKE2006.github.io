@@ -151,7 +151,7 @@ async function loadHomeData() {
   try {
     const supabase = getSupabase();
     const [ddlResult, semesterResult, courseResult, slotResult, adjustmentResult] = await Promise.all([
-      supabase.from('ddl_items').select('id,kind,title,category,due_at,status,notes,created_at,updated_at').order('due_at', { ascending: true }),
+      supabase.from('ddl_items').select('id,kind,title,due_at,status,notes,created_at,updated_at').order('due_at', { ascending: true }),
       supabase.from('semesters').select('*').order('start_date', { ascending: true }),
       supabase.from('courses').select('*'),
       supabase.from('course_slots').select('*'),
@@ -201,7 +201,6 @@ onMounted(loadHomeData);
             <p class="home-ddl-title">{{ item.title }}</p>
             <p class="home-ddl-meta">
               <span>{{ ddlKindLabel(item) }}</span>
-              <span v-if="item.category">· {{ item.category }}</span>
               <span class="home-ddl-status">{{ ddlOverdue(item) ? '已逾期' : ddlStatusLabel(item) }}</span>
             </p>
           </div>

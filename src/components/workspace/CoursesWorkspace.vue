@@ -442,7 +442,6 @@ async function saveCourse() {
       const { error: insertSlotError } = await supabase.from('course_slots').insert(slotRows);
       if (insertSlotError) throw insertSlotError;
     }
-    void existingSlots;
 
     const materialsPath = draft.materialsPath.trim();
     if (isOwner.value && materialsPath) {

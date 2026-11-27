@@ -303,15 +303,15 @@ async function deleteMilestone(milestone: GoalMilestone) {
       <div v-if="loading" class="ws-loading">加载中…</div>
       <div v-else-if="loadError" class="ws-error">加载失败：{{ loadError }}</div>
       <div v-else-if="goals.length === 0" class="ws-empty">
-        <strong>还没有长期目标</strong>
-        {{ isOwner ? '点击右上角「新建目标」添加一个，比如“考研上岸”。' : '站主还没有添加长期目标。' }}
+        <strong>还没有目标</strong>
+        {{ isOwner ? '点击右上角「新建目标」添加一个，比如“考研上岸”。' : '站主还没有添加目标。' }}
       </div>
 
       <div v-if="isOwner && !milestonesReady && !loading" class="ws-notice">
         阶段性目标暂不可用：{{ milestoneError || '数据表未初始化' }}。
         请在 Supabase SQL Editor 重新执行
         <code>supabase/migrations/20261128_goal_milestones.sql</code>
-        （包含建表与 GRANT 授权），然后刷新页面。长期目标本身仍可正常使用。
+        （包含建表与 GRANT 授权），然后刷新页面。目标本身仍可正常使用。
       </div>
 
       <div v-if="!loading && !loadError && goals.length > 0" class="goal-grid">
@@ -415,7 +415,7 @@ async function deleteMilestone(milestone: GoalMilestone) {
     <div v-if="modalOpen" class="ws-modal-backdrop" @click.self="closeModal">
       <div class="ws-modal" role="dialog" aria-modal="true">
         <div class="ws-modal-head">
-          <h2>{{ draft.id ? '编辑目标' : '新建长期目标' }}</h2>
+          <h2>{{ draft.id ? '编辑目标' : '新建目标' }}</h2>
           <button class="ws-modal-close" type="button" aria-label="关闭" @click="closeModal">×</button>
         </div>
         <form @submit.prevent="saveGoal">

@@ -217,13 +217,13 @@ onMounted(loadHomeData);
           <p class="eyebrow">课程</p>
           <h2>近 3 天课程</h2>
         </div>
-        <a class="home-panel__link" :href="withBase('/timetable/')">打开课程表 →</a>
+        <a class="home-panel__link" :href="withBase('/timetable/')">打开课表 →</a>
       </div>
 
       <p v-if="loading" class="home-panel__muted">加载中…</p>
       <p v-else-if="loadError" class="home-panel__muted">加载失败：{{ loadError }}</p>
       <p v-else-if="courseDays.length === 0" class="home-panel__muted">
-        {{ currentSemester ? '近 3 天没有课程。' : '课程表还没有数据。' }}
+        {{ currentSemester ? '近 3 天没有课程。' : '课表还没有数据。' }}
       </p>
       <div v-else class="home-course-days">
         <div v-for="group in courseDays" :key="group.key" class="home-course-day">

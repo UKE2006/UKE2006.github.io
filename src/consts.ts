@@ -25,9 +25,9 @@ export const SITE = {
 export const NAV = [
   { href: '/', label: '首页' },
   { href: '/ddl/', label: 'DDL' },
-  { href: '/goals/', label: '长期目标' },
+  { href: '/goals/', label: '目标' },
   { href: '/courses/', label: '课程' },
-  { href: '/timetable/', label: '课程表' },
+  { href: '/timetable/', label: '课表' },
   { href: '/vp/', label: 'VP' },
   { href: '/notes/', label: '笔记' },
   { href: '/materials/', label: '资料' },

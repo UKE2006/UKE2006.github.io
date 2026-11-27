@@ -3305,3 +3305,65 @@ html[data-theme='dark'] .note-content code {
 .upload-dropzone--compact .upload-dropzone__name {
   font-size: 12px;
 }
+
+/* VP 列表卡片：按名次/奖牌着色 */
+.vp-card.medal-bronze {
+  border-color: #ddb596;
+  background: #fdf4ef;
+}
+
+.vp-card.medal-silver {
+  border-color: #cbd5e1;
+  background: #f7f8fa;
+}
+
+.vp-card.medal-gold {
+  border-color: #e7c873;
+  background: #fffaf0;
+}
+
+/* 前三名：低饱和渐变，避免太花哨 */
+.vp-card.top-1 {
+  border-color: #e0be63;
+  background: linear-gradient(135deg, #fffdf7 0%, #fff5dc 55%, #f8e8bd 100%);
+}
+
+.vp-card.top-2 {
+  border-color: #c7d2e0;
+  background: linear-gradient(135deg, #ffffff 0%, #f4f7fb 55%, #e7edf5 100%);
+}
+
+.vp-card.top-3 {
+  border-color: #ddb596;
+  background: linear-gradient(135deg, #fffdfb 0%, #fdf3ec 55%, #f7e4d6 100%);
+}
+
+html[data-theme='dark'] .vp-card.medal-bronze {
+  border-color: #8a5a3b;
+  background: #2a1f19;
+}
+
+html[data-theme='dark'] .vp-card.medal-silver {
+  border-color: #5b6b80;
+  background: #1f2430;
+}
+
+html[data-theme='dark'] .vp-card.medal-gold {
+  border-color: #8a6d2a;
+  background: #2a2415;
+}
+
+html[data-theme='dark'] .vp-card.top-1 {
+  border-color: #8a6d2a;
+  background: linear-gradient(135deg, #2a2415 0%, #332b17 55%, #3a2f18 100%);
+}
+
+html[data-theme='dark'] .vp-card.top-2 {
+  border-color: #5b6b80;
+  background: linear-gradient(135deg, #1f2430 0%, #242b39 55%, #2a3343 100%);
+}
+
+html[data-theme='dark'] .vp-card.top-3 {
+  border-color: #8a5a3b;
+  background: linear-gradient(135deg, #2a1f19 0%, #33251d 55%, #3a2a20 100%);
+}

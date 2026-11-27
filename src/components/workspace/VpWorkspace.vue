@@ -614,6 +614,27 @@ function medalClass(medal: 'gold' | 'silver' | 'bronze' | null): string {
 function typeClass(type: string): string {
   return type === 'ICPC' ? 'is-icpc' : type === 'CCPC' ? 'is-ccpc' : 'is-other';
 }
+
+/** 根据名次和奖牌线判断卡片奖牌等级；没有奖牌则保持默认白色卡片 */
+function recordMedal(record: VpRecord): 'gold' | 'silver' | 'bronze' | null {
+  if (!record.rank) return null;
+  const auto = defaultMedalLines(record.total_teams ?? 1);
+  const goldLine = record.gold_line ?? auto.gold;
+  const silverLine = record.silver_line ?? auto.silver;
+  const bronzeLine = record.bronze_line ?? auto.bronze;
+  if (record.rank <= goldLine) return 'gold';
+  if (record.rank <= silverLine) return 'silver';
+  if (record.rank <= bronzeLine) return 'bronze';
+  return null;
+}
+
+function cardClass(record: VpRecord): string[] {
+  const classes = ['vp-card'];
+  const medal = recordMedal(record);
+  if (medal) classes.push(`medal-${medal}`);
+  if (record.rank && record.rank <= 3) classes.push(`top-${record.rank}`);
+  return classes;
+}
 </script>
 
 <template>
@@ -642,7 +663,7 @@ function typeClass(type: string): string {
         </div>
 
         <div v-else class="vp-list">
-          <article v-for="record in records" :key="record.id" class="vp-card">
+          <article v-for="record in records" :key="record.id" :class="cardClass(record)">
             <div class="vp-card-head">
               <span class="vp-type" :class="typeClass(record.contest_type)">{{ record.contest_type }}</span>
               <span v-if="record.contest_date" class="vp-date">{{ formatDate(record.contest_date) }}</span>

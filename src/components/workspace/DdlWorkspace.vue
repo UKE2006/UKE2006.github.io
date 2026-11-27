@@ -322,7 +322,17 @@ async function save() {
     };
 
     if (isEdit && targetId) {
-      const { error } = await supabase.from('ddl_items').update(basePayload).eq('id', targetId);
+      const original = items.value.find((item) => item.id === targetId);
+      const nextKind = form.value.kind;
+      // 作业有「未提交」，事件没有；切换为事件时自动回退到「未完成」
+      const nextStatus: DdlStatus | null =
+        original && original.kind === 'homework' && nextKind === 'event' && original.status === 'unsubmitted'
+          ? 'todo'
+          : null;
+      const { error } = await supabase
+        .from('ddl_items')
+        .update({ ...basePayload, kind: nextKind, ...(nextStatus ? { status: nextStatus } : {}) })
+        .eq('id', targetId);
       if (error) throw error;
     } else {
       const { data, error } = await supabase
@@ -533,13 +543,16 @@ async function copyPath(item: DdlItem) {
               <label>类型</label>
               <div class="ws-radio-row">
                 <label class="ws-radio" :class="{ 'is-selected': form.kind === 'homework' }">
-                  <input v-model="form.kind" type="radio" value="homework" :disabled="Boolean(editingId)" /> 作业
+                  <input v-model="form.kind" type="radio" value="homework" /> 作业
                 </label>
                 <label class="ws-radio" :class="{ 'is-selected': form.kind === 'event' }">
-                  <input v-model="form.kind" type="radio" value="event" :disabled="Boolean(editingId)" /> 事件
+                  <input v-model="form.kind" type="radio" value="event" /> 事件
                 </label>
               </div>
-              <p class="ws-hint">作业：未完成 / 未提交 / 已完成；事件：未完成 / 已完成。类型创建后不可修改。</p>
+              <p class="ws-hint">
+                作业：未完成 / 未提交 / 已完成；事件：未完成 / 已完成。
+                编辑时可以切换类型；作业切到事件时，「未提交」会自动变为「未完成」，作业文件夹路径会被清除。
+              </p>
             </div>
 
             <div class="ws-field">

@@ -3243,3 +3243,65 @@ html[data-theme='dark'] .note-content code {
   min-height: 0;
   padding: 15px 18px;
 }
+
+/* 通用文件拖放区（资料上传 / 课程自学 HTML） */
+.upload-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 16px 14px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.upload-dropzone:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.upload-dropzone.is-dragging {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  color: var(--accent-text);
+}
+
+.upload-dropzone input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.upload-dropzone__name {
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.upload-dropzone.is-dragging .upload-dropzone__name,
+.upload-dropzone:hover .upload-dropzone__name {
+  color: var(--accent-text);
+}
+
+.upload-dropzone__hint,
+.upload-dropzone__meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.upload-dropzone--compact {
+  padding: 12px 14px;
+}
+
+.upload-dropzone--compact .upload-dropzone__name {
+  font-size: 12px;
+}

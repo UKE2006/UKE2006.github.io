@@ -69,6 +69,7 @@ const courseModalOpen = ref(false);
 const courseError = ref('');
 const savingCourse = ref(false);
 const uploadingHtml = ref(false);
+const htmlDragging = ref(false);
 const originalHtmlPath = ref<string | null>(null);
 const courseDraft = ref<CourseDraft>(emptyCourseDraft());
 
@@ -497,10 +498,7 @@ function htmlUrl(path: string | null): string {
   return getSupabase().storage.from('course-html').getPublicUrl(path).data.publicUrl;
 }
 
-async function onHtmlFileChange(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
+async function processHtmlFile(file: File) {
   if (!file) return;
   if (!/\.html?$/i.test(file.name)) {
     courseError.value = '自学页面仅支持 .html / .htm 文件';
@@ -523,6 +521,19 @@ async function onHtmlFileChange(event: Event) {
   } finally {
     uploadingHtml.value = false;
   }
+}
+
+async function onHtmlFileChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (file) await processHtmlFile(file);
+}
+
+async function onHtmlDrop(event: DragEvent) {
+  htmlDragging.value = false;
+  const file = event.dataTransfer?.files?.[0];
+  if (file) await processHtmlFile(file);
 }
 
 async function removeHtmlFile() {
@@ -776,11 +787,21 @@ function closeCourseModal() {
             <div class="ws-field">
               <div class="field-head">
                 <label>自学 HTML（可选）</label>
-                <label class="btn btn--sm file-label">
-                  {{ uploadingHtml ? '上传中…' : '上传 HTML' }}
-                  <input type="file" accept=".html,.htm,text/html" hidden :disabled="uploadingHtml" @change="onHtmlFileChange" />
-                </label>
               </div>
+              <label
+                class="upload-dropzone upload-dropzone--compact"
+                :class="{ 'is-dragging': htmlDragging }"
+                @dragenter.prevent="htmlDragging = true"
+                @dragover.prevent="htmlDragging = true"
+                @dragleave.prevent="htmlDragging = false"
+                @drop.prevent="onHtmlDrop"
+              >
+                <input type="file" accept=".html,.htm,text/html" hidden :disabled="uploadingHtml" @change="onHtmlFileChange" />
+                <span class="upload-dropzone__name">
+                  {{ uploadingHtml ? '上传中…' : '点击选择 HTML，或直接拖入这里' }}
+                </span>
+                <span class="upload-dropzone__hint">支持 .html / .htm；上传后保存课程生效</span>
+              </label>
               <div v-if="courseDraft.htmlPath" class="html-row">
                 <span class="html-row__name">{{ courseDraft.htmlName || courseDraft.htmlPath }}</span>
                 <a class="btn btn--sm" :href="htmlUrl(courseDraft.htmlPath)" target="_blank" rel="noopener noreferrer">打开 ↗</a>

@@ -17,6 +17,7 @@ const uploadModalOpen = ref(false);
 const uploadError = ref('');
 const uploading = ref(false);
 const uploadDraft = ref({ title: '', category: '', description: '', file: null as File | null });
+const dragging = ref(false);
 
 const editModalOpen = ref(false);
 const editError = ref('');
@@ -117,19 +118,30 @@ function closeUpload() {
   uploadModalOpen.value = false;
 }
 
-function onFileChange(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0] ?? null;
+function applyFile(file: File | null) {
   uploadError.value = '';
   if (file && file.size > MAX_FILE_MB * 1024 * 1024) {
     uploadError.value = `文件超过 ${MAX_FILE_MB}MB，请压缩后再上传`;
-    input.value = '';
+    uploadDraft.value.file = null;
     return;
   }
   uploadDraft.value.file = file;
   if (file && !uploadDraft.value.title.trim()) {
     uploadDraft.value.title = file.name.replace(/\.[^.]+$/, '');
   }
+}
+
+function onFileChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0] ?? null;
+  input.value = '';
+  applyFile(file);
+}
+
+function onFileDrop(event: DragEvent) {
+  dragging.value = false;
+  const file = event.dataTransfer?.files?.[0] ?? null;
+  if (file) applyFile(file);
 }
 
 async function submitUpload() {
@@ -311,11 +323,21 @@ async function deleteMaterial(material: Material) {
             </div>
             <div class="ws-field">
               <label>文件 *（≤ {{ MAX_FILE_MB }}MB）</label>
-              <label class="btn btn--sm file-label">
-                {{ uploadDraft.file ? uploadDraft.file.name : '选择文件' }}
+              <label
+                class="upload-dropzone"
+                :class="{ 'is-dragging': dragging }"
+                @dragenter.prevent="dragging = true"
+                @dragover.prevent="dragging = true"
+                @dragleave.prevent="dragging = false"
+                @drop.prevent="onFileDrop"
+              >
                 <input type="file" hidden @change="onFileChange" />
+                <span class="upload-dropzone__name">
+                  {{ uploadDraft.file ? uploadDraft.file.name : '点击选择文件，或直接拖到这里' }}
+                </span>
+                <span v-if="uploadDraft.file" class="upload-dropzone__meta">{{ formatSize(uploadDraft.file.size) }}</span>
+                <span v-else class="upload-dropzone__hint">支持任意小文件</span>
               </label>
-              <p v-if="uploadDraft.file" class="ws-hint">{{ uploadDraft.file.name }} · {{ formatSize(uploadDraft.file.size) }}</p>
             </div>
             <p v-if="uploadError" class="ws-error">{{ uploadError }}</p>
           </div>

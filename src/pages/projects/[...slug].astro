@@ -1,0 +1,69 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { withBase } from '../../utils/url';
+
+export async function getStaticPaths() {
+  const projects = await getCollection('projects');
+  return projects.map((project) => ({
+    params: { slug: project.id },
+    props: { project }
+  }));
+}
+
+const { project } = Astro.props;
+const { Content } = await render(project);
+const dateLabel = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric'
+}).format(project.data.date);
+
+const STATUS_LABELS: Record<string, string> = {
+  active: '维护中',
+  wip: '建设中',
+  archived: '已归档'
+};
+---
+
+<BaseLayout
+  title={project.data.title}
+  description={project.data.description}
+  pageType="article"
+>
+  <article class="wrap article">
+    <header class="article__head">
+      <p class="eyebrow">PROJECT · {STATUS_LABELS[project.data.status] ?? '项目'}</p>
+      <h1 class="article__title">{project.data.title}</h1>
+      <p class="article__lead">{project.data.description}</p>
+
+      <div class="article__meta">
+        <time datetime={project.data.date.toISOString()}>{dateLabel}</time>
+        {project.data.tags.map((tag) => <span class="tag">{tag}</span>)}
+      </div>
+
+      {
+        (project.data.link || project.data.repo) && (
+          <div class="article__links">
+            {project.data.link && (
+              <a class="btn btn--primary" href={project.data.link} target="_blank" rel="noreferrer">
+                在线演示 ↗
+              </a>
+            )}
+            {project.data.repo && (
+              <a class="btn" href={project.data.repo} target="_blank" rel="noreferrer">
+                源码仓库 ↗
+              </a>
+            )}
+          </div>
+        )
+      }
+    </header>
+
+    <div class="prose">
+      <Content />
+    </div>
+
+    <a class="back-link" href={withBase('/projects/')}>← 返回项目列表</a>
+  </article>
+</BaseLayout>

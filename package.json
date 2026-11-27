@@ -1,0 +1,26 @@
+{
+  "name": "personal-site",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "个人主页：Astro + Markdown 内容 + GitHub Pages 部署",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/vue": "^7.1.6",
+    "@supabase/supabase-js": "^2.119.2",
+    "astro": "^7.4.13",
+    "dompurify": "^3.5.0",
+    "katex": "^0.18.10",
+    "marked": "^18.3.0",
+    "marked-katex-extension": "^5.1.13",
+    "vue": "^3.5.46"
+  }
+}

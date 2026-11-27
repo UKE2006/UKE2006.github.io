@@ -1,0 +1,11 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LoginForm from '../components/workspace/LoginForm.vue';
+import '../styles/workspace.css';
+---
+
+<BaseLayout title="站主登录" description="登录后可以编辑个人工作区。">
+  <div class="wrap login-page">
+    <LoginForm client:only="vue" />
+  </div>
+</BaseLayout>

@@ -1,0 +1,22 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import AuthBadge from '../components/workspace/AuthBadge.vue';
+import '../styles/workspace.css';
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+---
+
+<BaseLayout title={title}>
+  <div class="wrap ws-head">
+    <div>
+      <p class="eyebrow">WORKSPACE</p>
+      <h1 class="page-title">{title}</h1>
+    </div>
+    <AuthBadge client:only="vue" />
+  </div>
+  <slot />
+</BaseLayout>

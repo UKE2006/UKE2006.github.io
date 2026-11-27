@@ -1,0 +1,32 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { withBase } from '../utils/url';
+
+interface Props {
+  post: CollectionEntry<'blog'>;
+}
+
+const { post } = Astro.props;
+const date = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+}).format(post.data.date);
+const href = withBase(`/blog/${post.id}/`);
+---
+
+<a class="post-item" href={href}>
+  <time class="post-item__date" datetime={post.data.date.toISOString()}>{date}</time>
+  <div class="post-item__body">
+    <h3 class="post-item__title">{post.data.title}</h3>
+    {post.data.description && <p class="post-item__desc">{post.data.description}</p>}
+    {
+      post.data.tags.length > 0 && (
+        <div class="post-item__tags">
+          {post.data.tags.map((tag) => <span class="tag">{tag}</span>)}
+        </div>
+      )
+    }
+  </div>
+  <span class="post-item__arrow" aria-hidden="true">→</span>
+</a>

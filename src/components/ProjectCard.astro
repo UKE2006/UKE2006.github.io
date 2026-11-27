@@ -1,0 +1,42 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { withBase } from '../utils/url';
+
+interface Props {
+  project: CollectionEntry<'projects'>;
+}
+
+const { project } = Astro.props;
+const { data } = project;
+const detailHref = withBase(`/projects/${project.id}/`);
+
+const STATUS_LABELS: Record<string, string> = {
+  active: '维护中',
+  wip: '建设中',
+  archived: '已归档'
+};
+const status = data.status ?? 'active';
+const statusLabel = STATUS_LABELS[status] ?? status;
+---
+
+<article class="project-card">
+  <div class="project-card__top">
+    <h3 class="project-card__title">
+      <a href={detailHref}>{data.title}</a>
+    </h3>
+    <span class:list={['pill', `pill--${status}`]}>{statusLabel}</span>
+  </div>
+
+  <p class="project-card__desc">{data.description}</p>
+
+  <div class="project-card__meta">
+    <div class="tags">
+      {data.tags.map((tag) => <span class="tag">{tag}</span>)}
+    </div>
+    <div class="project-card__links">
+      {data.link && <a class="project-card__link" href={data.link} target="_blank" rel="noreferrer">演示 ↗</a>}
+      {data.repo && <a class="project-card__link" href={data.repo} target="_blank" rel="noreferrer">源码 ↗</a>}
+      <a class="project-card__more" href={detailHref}>详情 →</a>
+    </div>
+  </div>
+</article>

@@ -1,0 +1,33 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ProjectCard from '../../components/ProjectCard.astro';
+
+const projects = (await getCollection('projects')).sort(
+  (a, b) => b.data.date.valueOf() - a.data.date.valueOf()
+);
+---
+
+<BaseLayout title="项目" description="项目、工具和做过的东西。">
+  <div class="wrap page">
+    <header class="page-head">
+      <p class="eyebrow">PROJECTS</p>
+      <h1 class="page-title">项目</h1>
+      <p class="page-lead">
+        这里放我做过的项目、正在维护的工具，以及一些实验性的小东西。点卡片进入详情页可以看到更完整的介绍。
+      </p>
+    </header>
+
+    <div class="grid grid--2">
+      {
+        projects.map((project) => (
+          <ProjectCard project={project} />
+        ))
+      }
+    </div>
+
+    <p class="muted" style="margin-top: 28px; font-size: 13px">
+      新增项目：在 <code>src/content/projects/</code> 下建一个 Markdown 文件，填好 frontmatter 就会自动出现在这里。
+    </p>
+  </div>
+</BaseLayout>

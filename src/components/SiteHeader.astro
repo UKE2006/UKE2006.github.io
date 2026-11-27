@@ -1,0 +1,42 @@
+---
+import { NAV, SITE } from '../consts';
+import { withBase, isActivePath } from '../utils/url';
+
+const currentPath = Astro.url.pathname;
+const monogram = SITE.author.trim().slice(0, 1) || '·';
+---
+
+<header class="site-header">
+  <div class="wrap site-header__inner">
+    <a class="brand" href={withBase('/')} aria-label={`${SITE.author} 的首页`}>
+      <span class="brand__mark" aria-hidden="true">{monogram}</span>
+      <span class="brand__text">{SITE.author}<span class="brand__dot">.</span></span>
+    </a>
+
+    <nav class="nav" aria-label="主导航">
+      {
+        NAV.map((item) => (
+          <a
+            class:list={['nav__link', { 'is-active': isActivePath(currentPath, item.href) }]}
+            href={withBase(item.href)}
+          >
+            {item.label}
+          </a>
+        ))
+      }
+    </nav>
+
+    <div class="header-actions">
+      <a class="header-link" href={SITE.github} target="_blank" rel="noreferrer">GitHub ↗</a>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换深浅色模式">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2" />
+          <path d="M12 2.8v2.4M12 18.8v2.4M4.6 4.6l1.7 1.7M17.7 17.7l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.6 19.4l1.7-1.7M17.7 6.3l1.7-1.7" />
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5a8.5 8.5 0 1 0 10.8 10.8Z" />
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>

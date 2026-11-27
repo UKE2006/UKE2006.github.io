@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../layouts/WorkspaceLayout.astro';
+import VpWorkspace from '../components/workspace/VpWorkspace.vue';
+---
+
+<WorkspaceLayout title="VP 记录">
+  <VpWorkspace client:only="vue" />
+</WorkspaceLayout>

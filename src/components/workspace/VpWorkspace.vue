@@ -1,0 +1,953 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { getSupabase, isSupabaseConfigured } from '../../lib/supabase';
+import { useAuth } from '../../composables/useAuth';
+import { withBase } from '../../utils/url';
+import {
+  buildScoreboard,
+  defaultMedalLines,
+  formatPenalty,
+  medalLabel,
+  parseSession,
+  parseSrk,
+  summarizeImport
+} from '../../lib/vp';
+import type { VpScoreboard, VpSummary } from '../../lib/vp';
+
+const configured = isSupabaseConfigured;
+const { isOwner } = useAuth();
+
+const LIST_FIELDS =
+  'id,contest_name,contest_type,contest_date,team_name,team_org,rank,total_teams,solved,total_problems,penalty,gold_line,silver_line,bronze_line,contest_url,notes,created_at,updated_at';
+
+interface VpRecord {
+  id: string;
+  contest_name: string;
+  contest_type: 'ICPC' | 'CCPC' | 'other';
+  contest_date: string | null;
+  team_name: string | null;
+  team_org: string | null;
+  rank: number | null;
+  total_teams: number | null;
+  solved: number | null;
+  total_problems: number | null;
+  penalty: number | null;
+  gold_line: number | null;
+  silver_line: number | null;
+  bronze_line: number | null;
+  contest_url: string | null;
+  notes: string;
+  raw_srk?: unknown;
+  raw_session?: unknown;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RecordDraft {
+  contestName: string;
+  contestType: 'ICPC' | 'CCPC' | 'other';
+  contestDate: string;
+  teamName: string;
+  teamOrg: string;
+  rank: string;
+  totalTeams: string;
+  solved: string;
+  totalProblems: string;
+  penalty: string;
+  goldLine: string;
+  silverLine: string;
+  bronzeLine: string;
+  contestUrl: string;
+  notes: string;
+}
+
+const loading = ref(true);
+const loadError = ref('');
+const toast = ref('');
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+const records = ref<VpRecord[]>([]);
+const detailId = ref('');
+const detailRecord = ref<VpRecord | null>(null);
+const detailLoading = ref(false);
+const detailError = ref('');
+
+const recordModalOpen = ref(false);
+const editingId = ref('');
+const recordError = ref('');
+const savingRecord = ref(false);
+const draft = ref<RecordDraft>(emptyDraft());
+const srkRaw = ref<unknown | null>(null);
+const sessionRaw = ref<unknown | null>(null);
+const srkName = ref('');
+const sessionName = ref('');
+const importPreview = ref<VpSummary | null>(null);
+const readingFile = ref(false);
+const dragTarget = ref<'' | 'srk' | 'session'>('');
+
+const medalDraft = ref({ gold: '', silver: '', bronze: '' });
+const savingMedal = ref(false);
+
+function emptyDraft(): RecordDraft {
+  return {
+    contestName: '',
+    contestType: 'ICPC',
+    contestDate: '',
+    teamName: '',
+    teamOrg: '',
+    rank: '',
+    totalTeams: '',
+    solved: '',
+    totalProblems: '',
+    penalty: '',
+    goldLine: '',
+    silverLine: '',
+    bronzeLine: '',
+    contestUrl: '',
+    notes: ''
+  };
+}
+
+function showToast(message: string) {
+  toast.value = message;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.value = '';
+  }, 2600);
+}
+
+function errorText(error: unknown): string {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as { message: unknown }).message)
+        : String(error);
+  if (/row-level security|permission denied|42501|new row violates/i.test(message)) {
+    return '没有权限：请确认已用站主账号登录';
+  }
+  return message;
+}
+
+function toOptionalInt(value: string | number, label: string, min = 0): number | null {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  const number = Number(text);
+  if (!Number.isFinite(number) || !Number.isInteger(number) || number < min) {
+    throw new Error(`${label}需要是大于等于 ${min} 的整数`);
+  }
+  return number;
+}
+
+function toOptionalNumber(value: string | number, label: string): number | null {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  const number = Number(text);
+  if (!Number.isFinite(number) || number < 0) {
+    throw new Error(`${label}需要是大于等于 0 的数字`);
+  }
+  return number;
+}
+
+const board = computed<VpScoreboard | null>(() => {
+  if (!detailRecord.value) return null;
+  try {
+    return buildScoreboard(detailRecord.value);
+  } catch {
+    return null;
+  }
+});
+
+const autoLineValues = computed(() => {
+  const total = board.value?.totalTeams ?? detailRecord.value?.total_teams ?? 1;
+  return defaultMedalLines(total);
+});
+
+const displayRank = computed(() => board.value?.ownRow?.rank ?? detailRecord.value?.rank ?? null);
+const displaySolved = computed(() => board.value?.ownRow?.solved ?? detailRecord.value?.solved ?? null);
+const displayPenalty = computed(() => board.value?.ownRow?.penalty ?? detailRecord.value?.penalty ?? null);
+const displayTotalTeams = computed(() => board.value?.totalTeams ?? detailRecord.value?.total_teams ?? null);
+const displayTotalProblems = computed(
+  () => board.value?.problems.length ?? detailRecord.value?.total_problems ?? null
+);
+const displayTeamName = computed(
+  () => board.value?.ownRow?.name ?? detailRecord.value?.team_name ?? ''
+);
+const displayTeamOrg = computed(
+  () => board.value?.ownRow?.organization ?? detailRecord.value?.team_org ?? ''
+);
+const displayMedalLines = computed(() => {
+  if (board.value) return board.value.medalLines;
+  const record = detailRecord.value;
+  const auto = defaultMedalLines(record?.total_teams ?? 1);
+  return {
+    gold: record?.gold_line ?? auto.gold,
+    silver: record?.silver_line ?? auto.silver,
+    bronze: record?.bronze_line ?? auto.bronze
+  };
+});
+
+/* ------------------------------------------------------------------ */
+/* 数据加载 / 路由                                                     */
+/* ------------------------------------------------------------------ */
+
+async function loadRecords() {
+  if (!configured) {
+    loading.value = false;
+    return;
+  }
+  loading.value = true;
+  loadError.value = '';
+  try {
+    const { data, error } = await getSupabase()
+      .from('vp_records')
+      .select(LIST_FIELDS)
+      .order('contest_date', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    records.value = (data ?? []) as VpRecord[];
+  } catch (error) {
+    loadError.value = errorText(error);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadDetail(id: string) {
+  if (!configured) return;
+  detailLoading.value = true;
+  detailError.value = '';
+  try {
+    const { data, error } = await getSupabase().from('vp_records').select('*').eq('id', id).single();
+    if (error) throw error;
+    detailRecord.value = data as VpRecord;
+    syncMedalDraft();
+  } catch (error) {
+    detailError.value = errorText(error);
+  } finally {
+    detailLoading.value = false;
+  }
+}
+
+function syncMedalDraft() {
+  const record = detailRecord.value;
+  if (!record) return;
+  const auto = defaultMedalLines(board.value?.totalTeams ?? record.total_teams ?? 1);
+  medalDraft.value = {
+    gold: String(record.gold_line ?? auto.gold),
+    silver: String(record.silver_line ?? auto.silver),
+    bronze: String(record.bronze_line ?? auto.bronze)
+  };
+}
+
+function syncFromUrl() {
+  const id = new URLSearchParams(window.location.search).get('id') || '';
+  if (!id) {
+    detailId.value = '';
+    detailRecord.value = null;
+    return;
+  }
+  if (id === detailId.value && detailRecord.value) return;
+  detailId.value = id;
+  void loadDetail(id);
+}
+
+function openRecord(id: string) {
+  history.pushState({}, '', `${withBase('/vp/')}?id=${encodeURIComponent(id)}`);
+  detailId.value = id;
+  void loadDetail(id);
+}
+
+function backToList() {
+  history.pushState({}, '', withBase('/vp/'));
+  detailId.value = '';
+  detailRecord.value = null;
+}
+
+onMounted(() => {
+  void loadRecords();
+  window.addEventListener('popstate', syncFromUrl);
+  syncFromUrl();
+});
+onUnmounted(() => {
+  window.removeEventListener('popstate', syncFromUrl);
+});
+
+/* ------------------------------------------------------------------ */
+/* 新建 / 编辑                                                         */
+/* ------------------------------------------------------------------ */
+
+function openImport() {
+  editingId.value = '';
+  draft.value = emptyDraft();
+  srkRaw.value = null;
+  sessionRaw.value = null;
+  srkName.value = '';
+  sessionName.value = '';
+  importPreview.value = null;
+  recordError.value = '';
+  recordModalOpen.value = true;
+}
+
+function openEdit(record: VpRecord) {
+  editingId.value = record.id;
+  draft.value = {
+    contestName: record.contest_name,
+    contestType: record.contest_type,
+    contestDate: record.contest_date ?? '',
+    teamName: record.team_name ?? '',
+    teamOrg: record.team_org ?? '',
+    rank: record.rank == null ? '' : String(record.rank),
+    totalTeams: record.total_teams == null ? '' : String(record.total_teams),
+    solved: record.solved == null ? '' : String(record.solved),
+    totalProblems: record.total_problems == null ? '' : String(record.total_problems),
+    penalty: record.penalty == null ? '' : String(record.penalty),
+    goldLine: record.gold_line == null ? '' : String(record.gold_line),
+    silverLine: record.silver_line == null ? '' : String(record.silver_line),
+    bronzeLine: record.bronze_line == null ? '' : String(record.bronze_line),
+    contestUrl: record.contest_url ?? '',
+    notes: record.notes
+  };
+  recordError.value = '';
+  recordModalOpen.value = true;
+}
+
+function closeRecordModal() {
+  if (savingRecord.value) return;
+  recordModalOpen.value = false;
+}
+
+function readJsonFile(file: File): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        resolve(JSON.parse(String(reader.result)));
+      } catch {
+        reject(new Error(`${file.name} 不是合法的 JSON 文件`));
+      }
+    };
+    reader.onerror = () => reject(new Error('文件读取失败'));
+    reader.readAsText(file);
+  });
+}
+
+function detectVpFile(raw: unknown): 'srk' | 'session' | '' {
+  if (typeof raw !== 'object' || raw === null) return '';
+  const object = raw as Record<string, unknown>;
+  if (Array.isArray(object.rows) && Array.isArray(object.problems)) return 'srk';
+  if (
+    object.team ||
+    Array.isArray(object.submissions) ||
+    typeof object.app === 'string' ||
+    typeof object.exportedAt === 'string'
+  ) {
+    return 'session';
+  }
+  return '';
+}
+
+function applyImportSummary() {
+  if (!srkRaw.value) return;
+  try {
+    const summary = summarizeImport(srkRaw.value, sessionRaw.value ?? undefined);
+    importPreview.value = summary;
+    draft.value.contestName = summary.contestName;
+    draft.value.contestType = summary.contestType;
+    draft.value.contestDate = summary.contestDate ?? '';
+    draft.value.contestUrl = summary.contestUrl ?? '';
+    draft.value.totalProblems = String(summary.totalProblems);
+    draft.value.totalTeams = String(summary.totalTeams);
+    draft.value.goldLine = String(summary.goldLine);
+    draft.value.silverLine = String(summary.silverLine);
+    draft.value.bronzeLine = String(summary.bronzeLine);
+    if (sessionRaw.value) {
+      draft.value.teamName = summary.teamName ?? '';
+      draft.value.teamOrg = summary.teamOrg ?? '';
+      draft.value.rank = summary.rank == null ? '' : String(summary.rank);
+      draft.value.solved = summary.solved == null ? '' : String(summary.solved);
+      draft.value.penalty = summary.penalty == null ? '' : String(summary.penalty);
+    }
+  } catch (error) {
+    recordError.value = errorText(error);
+  }
+}
+
+/** 处理一个或多个文件：按 JSON 内容自动识别 srk / vp-session，与拖入顺序无关 */
+async function processFiles(files: File[]) {
+  if (files.length === 0) return;
+  readingFile.value = true;
+  recordError.value = '';
+  let changed = false;
+  for (const file of files) {
+    try {
+      const raw = await readJsonFile(file);
+      const kind = detectVpFile(raw);
+      if (kind === 'srk') {
+        parseSrk(raw);
+        srkRaw.value = raw;
+        srkName.value = file.name;
+        changed = true;
+      } else if (kind === 'session') {
+        parseSession(raw);
+        sessionRaw.value = raw;
+        sessionName.value = file.name;
+        changed = true;
+      } else {
+        recordError.value = `无法识别 ${file.name}：需要 .srk.json 或 .vp-session.json`;
+      }
+    } catch (error) {
+      recordError.value = errorText(error);
+    }
+  }
+  if (changed && srkRaw.value) applyImportSummary();
+  readingFile.value = false;
+}
+
+async function onFileInput(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  input.value = '';
+  await processFiles(files);
+}
+
+function onDropFiles(event: DragEvent) {
+  dragTarget.value = '';
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  void processFiles(files);
+}
+
+function onDragOver(target: 'srk' | 'session') {
+  dragTarget.value = target;
+}
+
+async function saveRecord() {
+  recordError.value = '';
+  const name = draft.value.contestName.trim();
+  if (!name) {
+    recordError.value = '请填写比赛名';
+    return;
+  }
+  let rank: number | null = null;
+  let totalTeams: number | null = null;
+  let solved: number | null = null;
+  let totalProblems: number | null = null;
+  let penalty: number | null = null;
+  let goldLine: number | null = null;
+  let silverLine: number | null = null;
+  let bronzeLine: number | null = null;
+  try {
+    rank = toOptionalInt(draft.value.rank, '排名', 1);
+    totalTeams = toOptionalInt(draft.value.totalTeams, '总队伍数', 1);
+    solved = toOptionalInt(draft.value.solved, '通过数', 0);
+    totalProblems = toOptionalInt(draft.value.totalProblems, '总题数', 1);
+    penalty = toOptionalNumber(draft.value.penalty, '罚时');
+    goldLine = toOptionalInt(draft.value.goldLine, '金牌线', 1);
+    silverLine = toOptionalInt(draft.value.silverLine, '银牌线', 1);
+    bronzeLine = toOptionalInt(draft.value.bronzeLine, '铜牌线', 1);
+    if ([goldLine, silverLine, bronzeLine].every((line) => line != null)) {
+      if (!(goldLine! < silverLine! && silverLine! < bronzeLine!)) {
+        throw new Error('奖牌线需要满足：金牌线 < 银牌线 < 铜牌线');
+      }
+    }
+  } catch (error) {
+    recordError.value = errorText(error);
+    return;
+  }
+
+  savingRecord.value = true;
+  try {
+    const supabase = getSupabase();
+    const payload = {
+      contest_name: name,
+      contest_type: draft.value.contestType,
+      contest_date: draft.value.contestDate || null,
+      team_name: draft.value.teamName.trim() || null,
+      team_org: draft.value.teamOrg.trim() || null,
+      rank,
+      total_teams: totalTeams,
+      solved,
+      total_problems: totalProblems,
+      penalty,
+      gold_line: goldLine,
+      silver_line: silverLine,
+      bronze_line: bronzeLine,
+      contest_url: draft.value.contestUrl.trim() || null,
+      notes: draft.value.notes
+    };
+    if (editingId.value) {
+      const { error } = await supabase.from('vp_records').update(payload).eq('id', editingId.value);
+      if (error) throw error;
+      recordModalOpen.value = false;
+      await loadRecords();
+      if (detailId.value === editingId.value) await loadDetail(editingId.value);
+      showToast('记录已更新');
+    } else {
+      const { data, error } = await supabase
+        .from('vp_records')
+        .insert({
+          ...payload,
+          raw_srk: srkRaw.value ?? { type: 'manual' },
+          raw_session: sessionRaw.value ?? null
+        })
+        .select('id')
+        .single();
+      if (error) throw error;
+      const id = (data as { id: string }).id;
+      recordModalOpen.value = false;
+      await loadRecords();
+      openRecord(id);
+      showToast('VP 记录已创建');
+    }
+  } catch (error) {
+    recordError.value = errorText(error);
+  } finally {
+    savingRecord.value = false;
+  }
+}
+
+async function deleteRecord(record: VpRecord) {
+  if (!window.confirm(`删除 VP 记录「${record.contest_name}」？`)) return;
+  try {
+    const { error } = await getSupabase().from('vp_records').delete().eq('id', record.id);
+    if (error) throw error;
+    if (detailId.value === record.id) backToList();
+    await loadRecords();
+    showToast('记录已删除');
+  } catch (error) {
+    showToast(errorText(error));
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 奖牌线                                                              */
+/* ------------------------------------------------------------------ */
+
+async function saveMedalLines(mode: 'manual' | 'auto') {
+  const record = detailRecord.value;
+  if (!record) return;
+  savingMedal.value = true;
+  try {
+    let payload: { gold_line: number | null; silver_line: number | null; bronze_line: number | null };
+    if (mode === 'auto') {
+      payload = { gold_line: null, silver_line: null, bronze_line: null };
+    } else {
+      const gold = toOptionalInt(medalDraft.value.gold, '金牌线', 1);
+      const silver = toOptionalInt(medalDraft.value.silver, '银牌线', 1);
+      const bronze = toOptionalInt(medalDraft.value.bronze, '铜牌线', 1);
+      if (gold == null || silver == null || bronze == null) {
+        throw new Error('请填写完整的金/银/铜线');
+      }
+      if (!(gold < silver && silver < bronze)) {
+        throw new Error('奖牌线需要满足：金牌线 < 银牌线 < 铜牌线');
+      }
+      payload = { gold_line: gold, silver_line: silver, bronze_line: bronze };
+    }
+    const { error } = await getSupabase().from('vp_records').update(payload).eq('id', record.id);
+    if (error) throw error;
+    await loadDetail(record.id);
+    showToast(mode === 'auto' ? '已恢复自动奖牌线' : '奖牌线已覆盖');
+  } catch (error) {
+    showToast(errorText(error));
+  } finally {
+    savingMedal.value = false;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 榜单展示辅助                                                        */
+/* ------------------------------------------------------------------ */
+
+function formatDate(value: string | null): string {
+  if (!value) return '';
+  const [year, month, day] = value.split('-').map(Number);
+  return `${year}年${month}月${day}日`;
+}
+
+function cellText(timeSeconds: number | null): string {
+  if (timeSeconds == null) return '';
+  return String(Math.floor(timeSeconds / 60));
+}
+
+function triesText(cell: { solved: boolean; result: string | null; tries: number }): string {
+  if (cell.solved) return cell.tries > 1 ? `+${cell.tries - 1}` : '';
+  if (cell.result) return `-${cell.tries}`;
+  return '';
+}
+
+function cellTitle(index: number): string {
+  const problem = board.value?.problems[index];
+  return problem ? `${problem.alias} · ${problem.title || '题目'}` : '';
+}
+
+function medalSeparatorAfter(index: number): 'gold' | 'silver' | 'bronze' | null {
+  const rows = board.value?.rows;
+  if (!rows) return null;
+  const current = rows[index];
+  const next = rows[index + 1];
+  if (!current.medal) return null;
+  if (!next || next.medal !== current.medal) return current.medal;
+  return null;
+}
+
+function separatorLineText(index: number): string {
+  const medal = medalSeparatorAfter(index);
+  return medal ? medalLineText(medal) : '';
+}
+
+function medalLineText(medal: 'gold' | 'silver' | 'bronze'): string {
+  const lines = board.value?.medalLines;
+  if (!lines) return '';
+  if (medal === 'gold') return `金牌线 · 前 ${lines.gold} 名`;
+  if (medal === 'silver') return `银牌线 · 前 ${lines.silver} 名`;
+  return `铜牌线 · 前 ${lines.bronze} 名`;
+}
+
+function scrollToOwn() {
+  document.getElementById('vp-own-row')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function medalClass(medal: 'gold' | 'silver' | 'bronze' | null): string {
+  return medal ? `medal-${medal}` : '';
+}
+
+function typeClass(type: string): string {
+  return type === 'ICPC' ? 'is-icpc' : type === 'CCPC' ? 'is-ccpc' : 'is-other';
+}
+</script>
+
+<template>
+  <div class="wrap ws-page">
+    <div v-if="!configured" class="ws-notice">
+      尚未配置 Supabase。请在项目根目录的 <code>.env.local</code> 里填写
+      <code>PUBLIC_SUPABASE_URL</code> 和 <code>PUBLIC_SUPABASE_ANON_KEY</code>，然后重启开发服务器。
+    </div>
+
+    <template v-else>
+      <!-- 列表 -->
+      <template v-if="!detailId">
+        <div class="ws-toolbar">
+          <p class="ws-summary">{{ records.length }} 条 VP 记录</p>
+          <div class="ws-toolbar-right">
+            <span v-if="!isOwner" class="ws-guest-hint">游客模式 · 登录后可创建/删除记录</span>
+            <button v-else class="btn btn--primary btn--sm" type="button" @click="openImport">+ 导入 / 新建记录</button>
+          </div>
+        </div>
+
+        <div v-if="loading" class="ws-loading">加载中…</div>
+        <div v-else-if="loadError" class="ws-error">加载失败：{{ loadError }}</div>
+        <div v-else-if="records.length === 0" class="ws-empty">
+          <strong>还没有 VP 记录</strong>
+          {{ isOwner ? '点击右上角导入 .srk.json（可附 .vp-session.json），会自动生成最终榜单。' : '站主还没有添加 VP 记录。' }}
+        </div>
+
+        <div v-else class="vp-list">
+          <article v-for="record in records" :key="record.id" class="vp-card">
+            <div class="vp-card-head">
+              <span class="vp-type" :class="typeClass(record.contest_type)">{{ record.contest_type }}</span>
+              <span v-if="record.contest_date" class="vp-date">{{ formatDate(record.contest_date) }}</span>
+              <span class="vp-card-open">查看榜单 →</span>
+            </div>
+            <button class="vp-card-title" type="button" @click="openRecord(record.id)">{{ record.contest_name }}</button>
+            <p v-if="record.team_name" class="vp-card-team">
+              {{ record.team_name }}<span v-if="record.team_org"> · {{ record.team_org }}</span>
+            </p>
+            <div class="vp-card-stats">
+              <span><strong>#{{ record.rank ?? '—' }}</strong> / {{ record.total_teams ?? '—' }}</span>
+              <span><strong>{{ record.solved ?? '—' }}</strong> / {{ record.total_problems ?? '—' }} 题</span>
+              <span>罚时 <strong>{{ formatPenalty(record.penalty) }}</strong></span>
+            </div>
+            <p v-if="record.notes" class="vp-card-notes">{{ record.notes }}</p>
+            <div class="vp-card-foot">
+              <a v-if="record.contest_url" class="vp-link" :href="record.contest_url" target="_blank" rel="noopener noreferrer" @click.stop>比赛链接 ↗</a>
+              <span v-else class="ws-muted">未附比赛链接</span>
+              <div v-if="isOwner" class="vp-card-actions">
+                <button class="btn btn--sm" type="button" @click.stop="openEdit(record)">编辑</button>
+                <button class="btn btn--sm ws-danger-text" type="button" @click.stop="deleteRecord(record)">删除</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </template>
+
+      <!-- 详情 -->
+      <template v-else>
+        <div class="vp-detail-top">
+          <button class="btn btn--sm" type="button" @click="backToList">← 返回记录列表</button>
+          <div v-if="isOwner && detailRecord" class="vp-detail-actions">
+            <button class="btn btn--sm" type="button" @click="openEdit(detailRecord)">编辑记录</button>
+            <button class="btn btn--sm ws-danger-text" type="button" @click="deleteRecord(detailRecord)">删除记录</button>
+          </div>
+        </div>
+
+        <div v-if="detailLoading" class="ws-loading">加载榜单中…</div>
+        <div v-else-if="detailError" class="ws-error">加载失败：{{ detailError }}</div>
+        <div v-else-if="!detailRecord" class="ws-empty">记录不存在或已被删除。</div>
+
+        <template v-else>
+          <header class="vp-detail-head">
+            <div class="vp-detail-title">
+              <span class="vp-type" :class="typeClass(detailRecord.contest_type)">{{ detailRecord.contest_type }}</span>
+              <h2>{{ detailRecord.contest_name }}</h2>
+              <p class="vp-detail-meta">
+                <span v-if="detailRecord.contest_date">{{ formatDate(detailRecord.contest_date) }}</span>
+                <span v-if="displayTeamName">{{ displayTeamName }}<template v-if="displayTeamOrg"> · {{ displayTeamOrg }}</template></span>
+                <a v-if="detailRecord.contest_url" :href="detailRecord.contest_url" target="_blank" rel="noopener noreferrer">比赛链接 ↗</a>
+              </p>
+            </div>
+          </header>
+
+          <div class="vp-summary">
+            <div class="vp-summary-item">
+              <span>排名</span>
+              <strong>#{{ displayRank ?? '—' }} <small>/ {{ displayTotalTeams ?? '—' }}</small></strong>
+            </div>
+            <div class="vp-summary-item">
+              <span>通过</span>
+              <strong>{{ displaySolved ?? '—' }} <small>/ {{ displayTotalProblems ?? '—' }} 题</small></strong>
+            </div>
+            <div class="vp-summary-item">
+              <span>罚时</span>
+              <strong>{{ formatPenalty(displayPenalty) }}</strong>
+            </div>
+            <div class="vp-summary-item">
+              <span>奖牌线</span>
+              <strong class="vp-summary-lines">
+                {{ displayMedalLines.gold }} / {{ displayMedalLines.silver }} / {{ displayMedalLines.bronze }}
+              </strong>
+            </div>
+          </div>
+
+          <div v-if="isOwner" class="vp-medal-editor">
+            <span class="vp-medal-editor__label">奖牌线（默认前 10% / 30% / 60%，可手动覆盖）</span>
+            <label>金 <input v-model="medalDraft.gold" class="ws-input ws-input--tiny" type="number" min="1" :placeholder="String(autoLineValues.gold)" /></label>
+            <label>银 <input v-model="medalDraft.silver" class="ws-input ws-input--tiny" type="number" min="1" :placeholder="String(autoLineValues.silver)" /></label>
+            <label>铜 <input v-model="medalDraft.bronze" class="ws-input ws-input--tiny" type="number" min="1" :placeholder="String(autoLineValues.bronze)" /></label>
+            <button class="btn btn--sm" type="button" :disabled="savingMedal" @click="saveMedalLines('manual')">保存覆盖</button>
+            <button class="btn btn--sm" type="button" :disabled="savingMedal" @click="saveMedalLines('auto')">恢复自动</button>
+          </div>
+
+          <section v-if="board" class="vp-board">
+            <div class="vp-board-head">
+              <div>
+                <h3>最终榜单</h3>
+                <p class="ws-muted">仅最终榜单，不做回放。共 {{ board.totalTeams }} 支队伍。</p>
+              </div>
+              <button v-if="board.ownRow" class="btn btn--sm" type="button" @click="scrollToOwn">定位我的队伍</button>
+            </div>
+
+            <div class="vp-table-scroll">
+              <table class="vp-table">
+                <thead>
+                  <tr>
+                    <th class="vp-col-rank">#</th>
+                    <th class="vp-col-team">队伍</th>
+                    <th class="vp-col-score">过题 / 罚时</th>
+                    <th v-for="problem in board.problems" :key="problem.alias" class="vp-col-problem" :title="problem.title">
+                      {{ problem.alias }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template v-for="(row, index) in board.rows" :key="`${row.rank}-${row.name}-${index}`">
+                    <tr
+                      :id="row.own ? 'vp-own-row' : undefined"
+                      class="vp-row"
+                      :class="[
+                        { 'is-own': row.own, 'is-unofficial': !row.official },
+                        row.medal ? 'medal-' + row.medal : ''
+                      ]"
+                    >
+                      <td class="vp-rank">
+                        <span v-if="row.medal" class="vp-medal-dot" :class="medalClass(row.medal)" :title="medalLabel(row.medal)"></span>
+                        {{ row.rank }}
+                      </td>
+                      <td class="vp-team">
+                        <div class="vp-team-name">
+                          {{ row.name }}
+                          <span v-if="row.own" class="vp-you">YOU</span>
+                          <span v-if="!row.official" class="vp-unofficial">unofficial</span>
+                        </div>
+                        <div class="vp-team-org">{{ row.organization }}</div>
+                        <div v-if="row.members.length > 0" class="vp-team-members">{{ row.members.join('、') }}</div>
+                      </td>
+                      <td class="vp-score">
+                        <strong>{{ row.solved }}</strong>
+                        <span>{{ row.penalty }}</span>
+                      </td>
+                      <td
+                        v-for="(cell, cellIndex) in row.cells"
+                        :key="cellIndex"
+                        class="vp-problem"
+                        :class="cell.solved ? 'is-solved' : cell.result ? 'is-failed' : 'is-empty'"
+                        :title="cellTitle(cellIndex)"
+                      >
+                        <template v-if="cell.solved">
+                          <strong>{{ cellText(cell.timeSeconds) }}</strong>
+                          <span v-if="cell.tries > 1">+{{ cell.tries - 1 }}</span>
+                        </template>
+                        <template v-else-if="cell.result">{{ triesText(cell) }}</template>
+                      </td>
+                    </tr>
+                    <tr v-if="medalSeparatorAfter(index)" class="vp-medal-separator">
+                      <td :colspan="4 + board.problems.length">
+                        <span class="vp-medal-separator__line" :class="medalClass(medalSeparatorAfter(index))"></span>
+                        {{ separatorLineText(index) }}
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <div v-else class="ws-empty">
+            <strong>这条记录没有榜单数据</strong>
+            创建时没有导入 .srk.json，只保留了手动填写的比赛信息。
+          </div>
+        </template>
+      </template>
+    </template>
+
+    <!-- 新建/编辑记录 -->
+    <div v-if="recordModalOpen" class="ws-modal-backdrop" @click.self="closeRecordModal">
+      <div class="ws-modal ws-modal--wide" role="dialog" aria-modal="true" @dragover.prevent @drop.prevent="onDropFiles">
+        <div class="ws-modal-head">
+          <h2>{{ editingId ? '编辑 VP 记录' : '导入 / 新建 VP 记录' }}</h2>
+          <button class="ws-modal-close" type="button" aria-label="关闭" @click="closeRecordModal">×</button>
+        </div>
+        <form @submit.prevent="saveRecord">
+          <div class="ws-modal-body">
+            <template v-if="!editingId">
+              <div class="vp-import-files">
+                <label
+                  class="vp-file-box"
+                  :class="{ 'is-dragging': dragTarget === 'srk' }"
+                  @dragenter.prevent="onDragOver('srk')"
+                  @dragover.prevent="onDragOver('srk')"
+                  @dragleave.prevent="dragTarget = ''"
+                  @drop.prevent.stop="onDropFiles"
+                >
+                  <span class="vp-file-box__label">① .srk.json（必选，用于生成榜单）</span>
+                  <input type="file" accept=".json,application/json" :disabled="readingFile" @change="onFileInput" />
+                  <em>{{ srkName || '点击选择，或把 .srk.json 拖到这里' }}</em>
+                </label>
+                <label
+                  class="vp-file-box"
+                  :class="{ 'is-dragging': dragTarget === 'session' }"
+                  @dragenter.prevent="onDragOver('session')"
+                  @dragover.prevent="onDragOver('session')"
+                  @dragleave.prevent="dragTarget = ''"
+                  @drop.prevent.stop="onDropFiles"
+                >
+                  <span class="vp-file-box__label">② .vp-session.json（可选，加入自己的 VP 队伍）</span>
+                  <input type="file" accept=".json,application/json" :disabled="readingFile" @change="onFileInput" />
+                  <em>{{ sessionName || '点击选择，或把 .vp-session.json 拖到这里' }}</em>
+                </label>
+              </div>
+              <p v-if="importPreview" class="vp-import-preview">
+                已读取：{{ importPreview.contestName }} · {{ importPreview.totalProblems }} 题 · {{ importPreview.totalTeams }} 支队伍
+                <template v-if="importPreview.ownRow">
+                  · 你的队伍第 {{ importPreview.ownRow.rank }} 名（{{ importPreview.ownRow.solved }} 题 / 罚时 {{ importPreview.ownRow.penalty }}）
+                </template>
+              </p>
+              <p v-else-if="sessionRaw && !srkRaw" class="ws-hint">
+                已读取 .vp-session.json，继续选择或拖入 .srk.json 后会自动计算排名与奖牌线。
+              </p>
+              <p v-else class="ws-hint">不导入文件也可以，直接手动填写下面信息即可创建记录；两个文件可以任意顺序拖入。</p>
+            </template>
+
+            <div class="ws-field-row">
+              <div class="ws-field">
+                <label for="vp-name">比赛名 *</label>
+                <input id="vp-name" v-model="draft.contestName" class="ws-input" maxlength="160" required placeholder="例如：2025 CCPC 女生专场" />
+              </div>
+              <div class="ws-field">
+                <label for="vp-type">比赛类型</label>
+                <select id="vp-type" v-model="draft.contestType" class="ws-select">
+                  <option value="ICPC">ICPC</option>
+                  <option value="CCPC">CCPC</option>
+                  <option value="other">其他</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="ws-field-row">
+              <div class="ws-field">
+                <label for="vp-date">比赛日期</label>
+                <input id="vp-date" v-model="draft.contestDate" class="ws-input" type="date" />
+              </div>
+              <div class="ws-field">
+                <label for="vp-url">比赛链接（可选）</label>
+                <input id="vp-url" v-model="draft.contestUrl" class="ws-input" placeholder="https://..." />
+              </div>
+            </div>
+
+            <div class="ws-field-row">
+              <div class="ws-field">
+                <label for="vp-team">我的队名</label>
+                <input id="vp-team" v-model="draft.teamName" class="ws-input" maxlength="80" />
+              </div>
+              <div class="ws-field">
+                <label for="vp-org">学校 / 组织</label>
+                <input id="vp-org" v-model="draft.teamOrg" class="ws-input" maxlength="80" />
+              </div>
+            </div>
+
+            <div class="ws-field-row">
+              <div class="ws-field">
+                <label for="vp-rank">排名</label>
+                <input id="vp-rank" v-model="draft.rank" class="ws-input" type="number" min="1" />
+              </div>
+              <div class="ws-field">
+                <label for="vp-total-teams">总队伍数</label>
+                <input id="vp-total-teams" v-model="draft.totalTeams" class="ws-input" type="number" min="1" />
+              </div>
+              <div class="ws-field">
+                <label for="vp-solved">通过数</label>
+                <input id="vp-solved" v-model="draft.solved" class="ws-input" type="number" min="0" />
+              </div>
+              <div class="ws-field">
+                <label for="vp-total-problems">总题数</label>
+                <input id="vp-total-problems" v-model="draft.totalProblems" class="ws-input" type="number" min="1" />
+              </div>
+            </div>
+
+            <div class="ws-field-row">
+              <div class="ws-field">
+                <label for="vp-penalty">罚时（分钟）</label>
+                <input id="vp-penalty" v-model="draft.penalty" class="ws-input" type="number" min="0" step="1" />
+              </div>
+              <div class="ws-field">
+                <label for="vp-gold">金牌线（留空自动）</label>
+                <input id="vp-gold" v-model="draft.goldLine" class="ws-input" type="number" min="1" />
+              </div>
+              <div class="ws-field">
+                <label for="vp-silver">银牌线</label>
+                <input id="vp-silver" v-model="draft.silverLine" class="ws-input" type="number" min="1" />
+              </div>
+              <div class="ws-field">
+                <label for="vp-bronze">铜牌线</label>
+                <input id="vp-bronze" v-model="draft.bronzeLine" class="ws-input" type="number" min="1" />
+              </div>
+            </div>
+
+            <div class="ws-field">
+              <label for="vp-notes">备注（可选）</label>
+              <textarea id="vp-notes" v-model="draft.notes" class="ws-textarea" rows="2" maxlength="5000"></textarea>
+            </div>
+
+            <p v-if="recordError" class="ws-error">{{ recordError }}</p>
+          </div>
+          <div class="ws-modal-foot">
+            <button class="btn" type="button" @click="closeRecordModal">取消</button>
+            <button class="btn btn--primary" type="submit" :disabled="savingRecord || readingFile">
+              {{ savingRecord ? '保存中…' : '保存' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div v-if="toast" class="ws-toast">{{ toast }}</div>
+  </div>
+</template>

@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../layouts/WorkspaceLayout.astro';
+import MaterialsWorkspace from '../components/workspace/MaterialsWorkspace.vue';
+---
+
+<WorkspaceLayout title="资料">
+  <MaterialsWorkspace client:only="vue" />
+</WorkspaceLayout>

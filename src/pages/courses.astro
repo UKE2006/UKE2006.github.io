@@ -1,0 +1,8 @@
+---
+import WorkspaceLayout from '../layouts/WorkspaceLayout.astro';
+import CoursesWorkspace from '../components/workspace/CoursesWorkspace.vue';
+---
+
+<WorkspaceLayout title="课程">
+  <CoursesWorkspace client:only="vue" />
+</WorkspaceLayout>

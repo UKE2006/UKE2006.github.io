@@ -1,0 +1,19 @@
+---
+import { SITE } from '../consts';
+import { withBase } from '../utils/url';
+
+const year = new Date().getFullYear();
+---
+
+<footer class="site-footer">
+  <div class="wrap site-footer__inner">
+    <p>© {year} {SITE.author} · 用 Astro 搭建，部署在 GitHub Pages</p>
+    <div class="site-footer__links">
+      <a href={withBase('/notes/')}>笔记</a>
+      <a href={withBase('/materials/')}>资料</a>
+      <a href={withBase('/about/')}>关于</a>
+      <a href={withBase('/login/')}>登录</a>
+      <a href={SITE.github} target="_blank" rel="noreferrer">GitHub ↗</a>
+    </div>
+  </div>
+</footer>

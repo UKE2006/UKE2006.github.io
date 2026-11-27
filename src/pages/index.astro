@@ -1,0 +1,67 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../consts';
+import { withBase } from '../utils/url';
+import '../styles/workspace.css';
+
+const modules = [
+  { title: 'DDL', description: '作业与事件，截止时间、状态和仅自己可见的文件夹路径。', live: true, href: '/ddl/' },
+  { title: '长期目标', description: '记录长期想做的事，可选目标日期，不放进度条。', live: true, href: '/goals/' },
+  { title: '课程', description: '按学期管理课程、上课时段、学分和资料路径。', live: true, href: '/courses/' },
+  { title: '课程表', description: '周视图课表，支持单双周、调课、补课和停课。', live: true, href: '/timetable/' },
+  { title: 'VP 记录', description: '比赛记录与最终榜单（导入 srk / vp-session）。', live: true, href: '/vp/' },
+  { title: '笔记', description: 'Markdown 笔记，支持图片和公式（KaTeX）。', live: true, href: '/notes/' },
+  { title: '资料', description: '上传小文件资料，游客可以直接下载。', live: true, href: '/materials/' },
+  { title: '关于', description: '关于我，以及这个网站本身。', live: true, href: '/about/' }
+];
+---
+
+<BaseLayout>
+  <section class="wrap home-hero">
+    <p class="eyebrow">PERSONAL WORKSPACE</p>
+    <h1 class="home-title">
+      Hi，欢迎来到 <span class="hero__name">{SITE.author}</span> 的主页
+    </h1>
+    <p class="home-lead">
+      这里是我的个人工作区：DDL、课程与课程表、长期目标、笔记和资料都在这里。
+      游客可以直接浏览全部内容，站主登录后可以编辑。
+    </p>
+    <div class="hero__actions">
+      <a class="btn btn--primary" href={withBase('/ddl/')}>打开 DDL →</a>
+      <a class="btn" href={withBase('/about/')}>关于我</a>
+      <a class="btn btn--ghost" href={SITE.github} target="_blank" rel="noreferrer">GitHub ↗</a>
+    </div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">WORKSPACE</p>
+        <h2 class="section-title">所有板块</h2>
+        <p class="section-desc">游客只看；站主登录后可编辑全部内容。</p>
+      </div>
+      <a class="section-link" href={withBase('/login/')}>站主登录 →</a>
+    </div>
+
+    <div class="ws-module-grid">
+      {
+        modules.map((item) => (
+          <article class="ws-module-card">
+            <div class="ws-module-card__top">
+              <h3>{item.title}</h3>
+              {item.live ? <span class="ws-module-live">可用</span> : <span class="ws-module-soon">建设中</span>}
+            </div>
+            <p>{item.description}</p>
+            <div class="ws-module-card__foot">
+              {item.live ? (
+                <a class="btn btn--sm" href={withBase(item.href)}>进入 →</a>
+              ) : (
+                <span class="ws-muted">下一步实现</span>
+              )}
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+</BaseLayout>

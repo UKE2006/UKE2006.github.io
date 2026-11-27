@@ -1,0 +1,57 @@
+---
+import { withBase } from '../utils/url';
+
+interface Tool {
+  title: string;
+  description: string;
+  status: string;
+  href?: string;
+  hrefLabel?: string;
+  note?: string;
+  tags?: string[];
+}
+
+interface Props {
+  tool: Tool;
+}
+
+const { tool } = Astro.props;
+const statusClass =
+  tool.status === '本地可用' || tool.status === '已上线' || tool.status === '可用'
+    ? 'pill--ready'
+    : tool.status === '规划中'
+      ? 'pill--planned'
+      : 'pill--archived';
+const isLocalLink = /^https?:\/\/(127\.0\.0\.1|localhost)/.test(tool.href ?? '');
+---
+
+<article class="tool-card">
+  <div class="tool-card__head">
+    <h3 class="tool-card__title">{tool.title}</h3>
+    <span class:list={['pill', statusClass]}>{tool.status}</span>
+  </div>
+
+  <p class="tool-card__desc">{tool.description}</p>
+
+  {tool.note && <p class="tool-card__note">{tool.note}</p>}
+
+  {(tool.href || (tool.tags && tool.tags.length > 0)) && (
+    <div class="tool-card__links">
+      {tool.href && (
+        <a
+          class="tool-card__link"
+          href={isLocalLink ? tool.href : withBase(tool.href)}
+          target={isLocalLink ? '_blank' : undefined}
+          rel={isLocalLink ? 'noreferrer' : undefined}
+        >
+          {tool.hrefLabel || '打开'} ↗
+        </a>
+      )}
+      {tool.tags && tool.tags.length > 0 && (
+        <div class="tool-card__tags">
+          {tool.tags.map((tag) => <span class="tag">{tag}</span>)}
+        </div>
+      )}
+    </div>
+  )}
+</article>

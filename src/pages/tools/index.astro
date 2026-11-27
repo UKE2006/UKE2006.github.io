@@ -1,0 +1,43 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ToolCard from '../../components/ToolCard.astro';
+import { TOOLS } from '../../consts';
+---
+
+<BaseLayout title="工具" description="自己写、自己也常用的小工具。">
+  <div class="wrap page">
+    <header class="page-head">
+      <p class="eyebrow">TOOLS</p>
+      <h1 class="page-title">工具</h1>
+      <p class="page-lead">
+        一些自己写、自己也常用的小工具。需要数据的工具会逐步接入云端后端；不需要后端的会直接放在这个站里。
+      </p>
+    </header>
+
+    <div class="tool-grid">
+      {
+        TOOLS.map((tool) => (
+          <ToolCard tool={tool} />
+        ))
+      }
+    </div>
+
+    <div class="prose page-section">
+      <h2>怎么加一个新工具</h2>
+      <ol>
+        <li>
+          纯前端工具：在 <code>src/pages/tools/</code> 下新建一个 <code>.astro</code> 页面，
+          然后在 <code>src/consts.ts</code> 的 <code>TOOLS</code> 数组里加一条链接；
+        </li>
+        <li>
+          需要保存数据的工具（比如 DDL 看板云端版）：前端用 Astro 页面 + 少量 JS，
+          数据交给 Supabase 之类的云后端；
+        </li>
+        <li>完成后推送到 GitHub，Actions 会自动构建发布。</li>
+      </ol>
+      <p class="muted">
+        目前这里的 DDL 看板还是本机运行版，点「打开本机版」需要先在电脑上启动它。
+      </p>
+    </div>
+  </div>
+</BaseLayout>

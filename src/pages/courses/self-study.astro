@@ -1,0 +1,9 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SelfStudyViewer from '../../components/workspace/SelfStudyViewer.vue';
+import '../../styles/workspace.css';
+---
+
+<BaseLayout title="自学页面" description="课程自学页面查看器">
+  <SelfStudyViewer client:only="vue" />
+</BaseLayout>

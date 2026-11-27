@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { getSupabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../composables/useAuth';
+import { withBase } from '../../utils/url';
 import type { Course, CourseSlot, CourseType, Semester } from '../../lib/types';
 import {
   PERIODS,
@@ -492,9 +493,9 @@ async function deleteCourse(course: Course) {
 /* 自学 HTML / 资料路径                                                */
 /* ------------------------------------------------------------------ */
 
-function htmlUrl(path: string | null): string {
+function htmlViewerUrl(path: string | null): string {
   if (!path) return '';
-  return getSupabase().storage.from('course-html').getPublicUrl(path).data.publicUrl;
+  return `${withBase('/courses/self-study/')}?path=${encodeURIComponent(path)}`;
 }
 
 async function processHtmlFile(file: File) {
@@ -647,7 +648,7 @@ function closeCourseModal() {
             <a
               v-if="bundle.course.self_study_html_path"
               class="course-link"
-              :href="htmlUrl(bundle.course.self_study_html_path)"
+              :href="htmlViewerUrl(bundle.course.self_study_html_path)"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -803,7 +804,7 @@ function closeCourseModal() {
               </label>
               <div v-if="courseDraft.htmlPath" class="html-row">
                 <span class="html-row__name">{{ courseDraft.htmlName || courseDraft.htmlPath }}</span>
-                <a class="btn btn--sm" :href="htmlUrl(courseDraft.htmlPath)" target="_blank" rel="noopener noreferrer">打开 ↗</a>
+                <a class="btn btn--sm" :href="htmlViewerUrl(courseDraft.htmlPath)" target="_blank" rel="noopener noreferrer">打开 ↗</a>
                 <button class="btn btn--sm ws-danger-text" type="button" @click="removeHtmlFile">移除</button>
               </div>
               <p v-else class="ws-hint">上传后保存课程，课程卡片上会出现「自学页面」链接。</p>

@@ -1,9 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE } from '../consts';
-
-const interests = ['自然语言处理', '机器学习 / 深度学习', '图学习', '算法竞赛', '个人工具开发'];
-const skills = ['Python', 'PyTorch', 'C++', 'TypeScript / JavaScript', 'Node.js', 'Linux', 'LaTeX'];
 ---
 
 <BaseLayout
@@ -28,20 +25,6 @@ const skills = ['Python', 'PyTorch', 'C++', 'TypeScript / JavaScript', 'Node.js'
         内容会持续补充，欢迎通过下方的邮箱或 GitHub 联系我。
       </p>
 
-      <h2>在做什么</h2>
-      <p>
-        学习和折腾自然语言处理、机器学习相关的内容；保持算法竞赛训练；
-        以及继续完善这个网站和里面的小工具。
-      </p>
-      <div class="about-chips">
-        {interests.map((item) => <span class="about-chip">{item}</span>)}
-      </div>
-
-      <h2>常用工具</h2>
-      <div class="about-chips">
-        {skills.map((item) => <span class="about-chip">{item}</span>)}
-      </div>
-
       <h2>关于这个网站</h2>
       <p>
         用 <strong>Astro + Vue 3 + TypeScript</strong> 构建，Supabase 提供登录、数据库与文件存储，
@@ -60,30 +43,6 @@ const skills = ['Python', 'PyTorch', 'C++', 'TypeScript / JavaScript', 'Node.js'
         <li>邮箱：<a href={`mailto:${SITE.email}`}>{SITE.email}</a></li>
         <li>GitHub：<a href={SITE.github} target="_blank" rel="noreferrer">{SITE.github.replace('https://', '')}</a></li>
       </ul>
-
-      <hr />
-      <p class="muted">本站内容会持续更新。</p>
     </div>
   </div>
 </BaseLayout>
-
-<style>
-  .about-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 14px 0 4px;
-  }
-
-  .about-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 4px 11px;
-    border: 1px solid var(--border);
-    border-radius: 20px;
-    background: var(--surface-2);
-    color: var(--text-2);
-    font-size: 12.5px;
-    line-height: 1.5;
-  }
-</style>

@@ -7,7 +7,20 @@ const loading = ref(true);
 const error = ref('');
 const blobUrl = ref('');
 const title = ref('自学页面');
+const viewerShell = ref<HTMLElement | null>(null);
 let objectUrl = '';
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else {
+      await viewerShell.value?.requestFullscreen();
+    }
+  } catch {
+    /* 浏览器不支持时忽略 */
+  }
+}
 
 function escapeAttribute(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -64,11 +77,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="wrap self-study-page">
+  <div ref="viewerShell" class="self-study-page">
     <div class="self-study-head">
       <a class="btn btn--sm" :href="withBase('/courses/')">← 返回课程</a>
       <h1>{{ title }}</h1>
       <span class="ws-muted">自学页面</span>
+      <button class="btn btn--sm" type="button" @click="toggleFullscreen">全屏</button>
     </div>
 
     <div v-if="loading" class="ws-loading">加载自学页面中…</div>
@@ -89,16 +103,21 @@ onUnmounted(() => {
 
 <style scoped>
 .self-study-page {
-  padding-top: 28px;
-  padding-bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  padding: 10px 16px 14px;
+  gap: 8px;
 }
 
 .self-study-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  flex: 0 0 auto;
 }
 
 .self-study-head h1 {
@@ -106,7 +125,7 @@ onUnmounted(() => {
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 650;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -115,18 +134,30 @@ onUnmounted(() => {
 
 .self-study-frame {
   display: block;
+  flex: 1 1 auto;
   width: 100%;
-  height: calc(100vh - 190px);
-  min-height: 540px;
+  min-height: 0;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: #fff;
 }
 
 @media (max-width: 760px) {
-  .self-study-frame {
-    height: calc(100vh - 220px);
-    min-height: 420px;
+  .self-study-page {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .self-study-head {
+    gap: 6px;
+  }
+
+  .self-study-head h1 {
+    font-size: 13px;
+  }
+
+  .self-study-head .ws-muted {
+    display: none;
   }
 }
 </style>

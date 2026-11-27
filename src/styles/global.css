@@ -170,6 +170,10 @@ pre {
   padding-bottom: 96px;
 }
 
+.site-main--bare {
+  padding-bottom: 0;
+}
+
 .skip-link {
   position: absolute;
   top: -48px;

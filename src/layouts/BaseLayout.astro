@@ -9,9 +9,11 @@ interface Props {
   title?: string;
   description?: string;
   pageType?: 'website' | 'article';
+  /** 查看器类页面：不显示站点导航和页脚，让内容占满视口 */
+  bare?: boolean;
 }
 
-const { title, description = SITE.description, pageType = 'website' } = Astro.props;
+const { title, description = SITE.description, pageType = 'website', bare = false } = Astro.props;
 const pageTitle = title ? `${title} · ${SITE.author}` : SITE.title;
 const canonical = new URL(Astro.url.pathname, Astro.site ?? SITE.url);
 ---
@@ -53,12 +55,12 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? SITE.url);
     </script>
   </head>
   <body>
-    <a class="skip-link" href="#main">跳到正文</a>
-    <SiteHeader />
-    <main id="main" class="site-main">
+    {!bare && <a class="skip-link" href="#main">跳到正文</a>}
+    {!bare && <SiteHeader />}
+    <main id="main" class={`site-main${bare ? ' site-main--bare' : ''}`}>
       <slot />
     </main>
-    <SiteFooter />
+    {!bare && <SiteFooter />}
 
     <script is:inline>
       (function () {

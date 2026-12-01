@@ -3537,3 +3537,8 @@ html[data-theme='dark'] .vp-card.top-3 {
     grid-template-columns: 1fr;
   }
 }
+
+/* VP 总排名 / 正式排名共 5 项，自适应列宽 */
+.vp-summary {
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+}

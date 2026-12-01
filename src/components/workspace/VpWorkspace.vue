@@ -17,8 +17,7 @@ import type { VpScoreboard, VpSummary } from '../../lib/vp';
 const configured = isSupabaseConfigured;
 const { isOwner } = useAuth();
 
-const LIST_FIELDS =
-  'id,contest_name,contest_type,contest_date,team_name,team_org,rank,total_teams,solved,total_problems,penalty,gold_line,silver_line,bronze_line,contest_url,notes,created_at,updated_at';
+const LIST_FIELDS = '*';
 
 interface VpRecord {
   id: string;
@@ -159,7 +158,7 @@ const board = computed<VpScoreboard | null>(() => {
 });
 
 const autoLineValues = computed(() => {
-  const total = board.value?.totalTeams ?? detailRecord.value?.total_teams ?? 1;
+  const total = board.value?.officialTeams ?? detailRecord.value?.total_teams ?? 1;
   return defaultMedalLines(total);
 });
 
@@ -167,6 +166,8 @@ const displayRank = computed(() => board.value?.ownRow?.rank ?? detailRecord.val
 const displaySolved = computed(() => board.value?.ownRow?.solved ?? detailRecord.value?.solved ?? null);
 const displayPenalty = computed(() => board.value?.ownRow?.penalty ?? detailRecord.value?.penalty ?? null);
 const displayTotalTeams = computed(() => board.value?.totalTeams ?? detailRecord.value?.total_teams ?? null);
+const displayOfficialRank = computed(() => board.value?.ownRow?.officialRank ?? null);
+const displayOfficialTeams = computed(() => board.value?.officialTeams ?? null);
 const displayTotalProblems = computed(
   () => board.value?.problems.length ?? detailRecord.value?.total_problems ?? null
 );
@@ -186,6 +187,57 @@ const displayMedalLines = computed(() => {
     bronze: record?.bronze_line ?? auto.bronze
   };
 });
+
+interface OfficialInfo {
+  totalRank: number | null;
+  totalTeams: number | null;
+  officialRank: number | null;
+  officialTeams: number | null;
+}
+
+/** 列表卡片也显示总排名和正式排名；旧记录没有存正式名次，运行时从 srk 计算 */
+const officialInfo = computed<Record<string, OfficialInfo>>(() => {
+  const result: Record<string, OfficialInfo> = {};
+  for (const record of records.value) {
+    try {
+      const scoreboard = buildScoreboard(record);
+      if (scoreboard?.ownRow) {
+        result[record.id] = {
+          totalRank: scoreboard.ownRow.rank,
+          totalTeams: scoreboard.totalTeams,
+          officialRank: scoreboard.ownRow.officialRank,
+          officialTeams: scoreboard.officialTeams
+        };
+      } else {
+        result[record.id] = {
+          totalRank: record.rank,
+          totalTeams: record.total_teams,
+          officialRank: null,
+          officialTeams: null
+        };
+      }
+    } catch {
+      result[record.id] = {
+        totalRank: record.rank,
+        totalTeams: record.total_teams,
+        officialRank: null,
+        officialTeams: null
+      };
+    }
+  }
+  return result;
+});
+
+function infoFor(record: VpRecord): OfficialInfo {
+  return (
+    officialInfo.value[record.id] ?? {
+      totalRank: record.rank,
+      totalTeams: record.total_teams,
+      officialRank: null,
+      officialTeams: null
+    }
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /* 数据加载 / 路由                                                     */
@@ -232,7 +284,7 @@ async function loadDetail(id: string) {
 function syncMedalDraft() {
   const record = detailRecord.value;
   if (!record) return;
-  const auto = defaultMedalLines(board.value?.totalTeams ?? record.total_teams ?? 1);
+  const auto = defaultMedalLines(board.value?.officialTeams ?? record.total_teams ?? 1);
   medalDraft.value = {
     gold: String(record.gold_line ?? auto.gold),
     silver: String(record.silver_line ?? auto.silver),
@@ -584,10 +636,14 @@ function medalSeparatorAfter(index: number): 'gold' | 'silver' | 'bronze' | null
   const rows = board.value?.rows;
   if (!rows) return null;
   const current = rows[index];
-  const next = rows[index + 1];
   if (!current.medal) return null;
-  if (!next || next.medal !== current.medal) return current.medal;
-  return null;
+  // 跳过打星队伍，找下一条真正有奖牌的行；避免每个打星队伍上方都冒出一条牌子线
+  for (let nextIndex = index + 1; nextIndex < rows.length; nextIndex += 1) {
+    const next = rows[nextIndex];
+    if (!next.medal) continue;
+    return next.medal === current.medal ? null : current.medal;
+  }
+  return current.medal;
 }
 
 function separatorLineText(index: number): string {
@@ -615,16 +671,18 @@ function typeClass(type: string): string {
   return type === 'ICPC' ? 'is-icpc' : type === 'CCPC' ? 'is-ccpc' : 'is-other';
 }
 
-/** 根据名次和奖牌线判断卡片奖牌等级；没有奖牌则保持默认白色卡片 */
+/** 根据正式排名和奖牌线判断卡片奖牌等级；没有奖牌则保持默认白色卡片 */
 function recordMedal(record: VpRecord): 'gold' | 'silver' | 'bronze' | null {
-  if (!record.rank) return null;
-  const auto = defaultMedalLines(record.total_teams ?? 1);
+  const info = infoFor(record);
+  const rank = info.officialRank ?? record.rank;
+  if (!rank) return null;
+  const auto = defaultMedalLines(info.officialTeams ?? record.total_teams ?? 1);
   const goldLine = record.gold_line ?? auto.gold;
   const silverLine = record.silver_line ?? auto.silver;
   const bronzeLine = record.bronze_line ?? auto.bronze;
-  if (record.rank <= goldLine) return 'gold';
-  if (record.rank <= silverLine) return 'silver';
-  if (record.rank <= bronzeLine) return 'bronze';
+  if (rank <= goldLine) return 'gold';
+  if (rank <= silverLine) return 'silver';
+  if (rank <= bronzeLine) return 'bronze';
   return null;
 }
 
@@ -632,7 +690,8 @@ function cardClass(record: VpRecord): string[] {
   const classes = ['vp-card'];
   const medal = recordMedal(record);
   if (medal) classes.push(`medal-${medal}`);
-  if (record.rank && record.rank <= 3) classes.push(`top-${record.rank}`);
+  const officialRank = infoFor(record).officialRank;
+  if (officialRank && officialRank <= 3) classes.push(`top-${officialRank}`);
   return classes;
 }
 </script>
@@ -674,7 +733,12 @@ function cardClass(record: VpRecord): string[] {
               {{ record.team_name }}<span v-if="record.team_org"> · {{ record.team_org }}</span>
             </p>
             <div class="vp-card-stats">
-              <span><strong>#{{ record.rank ?? '—' }}</strong> / {{ record.total_teams ?? '—' }}</span>
+              <span>总 <strong>#{{ infoFor(record).totalRank ?? '—' }}</strong> / {{ infoFor(record).totalTeams ?? '—' }}</span>
+              <span>
+                正式
+                <strong>{{ infoFor(record).officialRank ? `#${infoFor(record).officialRank}` : '—' }}</strong>
+                <template v-if="infoFor(record).officialTeams"> / {{ infoFor(record).officialTeams }}</template>
+              </span>
               <span><strong>{{ record.solved ?? '—' }}</strong> / {{ record.total_problems ?? '—' }} 题</span>
               <span>罚时 <strong>{{ formatPenalty(record.penalty) }}</strong></span>
             </div>
@@ -720,8 +784,15 @@ function cardClass(record: VpRecord): string[] {
 
           <div class="vp-summary">
             <div class="vp-summary-item">
-              <span>排名</span>
+              <span>总排名</span>
               <strong>#{{ displayRank ?? '—' }} <small>/ {{ displayTotalTeams ?? '—' }}</small></strong>
+            </div>
+            <div class="vp-summary-item">
+              <span>正式排名</span>
+              <strong>
+                {{ displayOfficialRank ? `#${displayOfficialRank}` : '—' }}
+                <small v-if="displayOfficialTeams">/ {{ displayOfficialTeams }}</small>
+              </strong>
             </div>
             <div class="vp-summary-item">
               <span>通过</span>

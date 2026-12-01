@@ -26,6 +26,8 @@ export interface VpCell {
 
 export interface VpScoreboardRow {
   rank: number;
+  /** 在正式队伍中的排名；打星队伍为 null */
+  officialRank: number | null;
   name: string;
   organization: string;
   members: string[];
@@ -41,7 +43,10 @@ export interface VpScoreboardRow {
 export interface VpScoreboard {
   problems: SrkProblem[];
   rows: VpScoreboardRow[];
+  /** 全部队伍数（含打星） */
   totalTeams: number;
+  /** 正式队伍数（奖牌线按这个算） */
+  officialTeams: number;
   medalLines: { gold: number; silver: number; bronze: number };
   ownRow: VpScoreboardRow | null;
 }
@@ -346,6 +351,7 @@ function buildSrkRow(row: LooseObject, problems: SrkProblem[]): VpScoreboardRow 
     .map((member) => member.name);
   return {
     rank: 0,
+    officialRank: null,
     name: titleText(user.name) || '未命名队伍',
     organization: titleText(user.organization),
     members,
@@ -365,6 +371,7 @@ function buildOwnRow(stats: SessionTeamStats, problems: SrkProblem[]): VpScorebo
   );
   return {
     rank: 0,
+    officialRank: null,
     name: stats.teamName || '我的队伍',
     organization: stats.teamOrg,
     members: stats.members,
@@ -412,18 +419,33 @@ export function buildScoreboard(
     row.rank = index + 1;
   });
 
+  // 奖牌只属于正式队伍：按正式队伍内部排名计算，打星队伍不参与奖牌
+  const officialRows = rows.filter((row) => row.official);
+  officialRows.forEach((row, index) => {
+    row.officialRank = index + 1;
+  });
+  rows.filter((row) => !row.official).forEach((row) => {
+    row.officialRank = null;
+  });
+
   const totalTeams = rows.length;
+  const officialTeams = officialRows.length;
+  const defaultLines = defaultMedalLines(Math.max(1, officialTeams));
   const medalLines = {
-    gold: record.gold_line ?? defaultMedalLines(totalTeams).gold,
-    silver: record.silver_line ?? defaultMedalLines(totalTeams).silver,
-    bronze: record.bronze_line ?? defaultMedalLines(totalTeams).bronze
+    gold: record.gold_line ?? defaultLines.gold,
+    silver: record.silver_line ?? defaultLines.silver,
+    bronze: record.bronze_line ?? defaultLines.bronze
   };
-  for (const row of rows) row.medal = medalOf(row.rank, medalLines);
+  for (const row of rows) {
+    row.medal =
+      row.official && row.officialRank != null ? medalOf(row.officialRank, medalLines) : null;
+  }
 
   return {
     problems: parsed.problems,
     rows,
     totalTeams,
+    officialTeams,
     medalLines,
     ownRow: rows.find((row) => row.own) ?? null
   };
@@ -439,7 +461,10 @@ export function summarizeImport(rawSrk: unknown, rawSession?: unknown): VpSummar
   const hasSession = Boolean(session);
   const stats = hasSession ? computeSessionStats(session) : null;
   const totalTeams = parsed.rows.length + (stats ? 1 : 0);
-  const lines = defaultMedalLines(totalTeams);
+  const officialTeams =
+    parsed.rows.filter((row) => asObject(asObject(row).user).official !== false).length +
+    (stats ? 1 : 0);
+  const lines = defaultMedalLines(Math.max(1, officialTeams));
 
   const pseudoRecord: Pick<VpRecordFields, 'raw_srk' | 'raw_session' | 'gold_line' | 'silver_line' | 'bronze_line'> = {
     raw_srk: parsed.raw,
@@ -462,9 +487,9 @@ export function summarizeImport(rawSrk: unknown, rawSession?: unknown): VpSummar
     rank: scoreboard?.ownRow?.rank ?? null,
     solved: stats?.solved ?? null,
     penalty: stats?.penalty ?? null,
-    goldLine: lines.gold,
-    silverLine: lines.silver,
-    bronzeLine: lines.bronze,
+    goldLine: scoreboard?.medalLines.gold ?? lines.gold,
+    silverLine: scoreboard?.medalLines.silver ?? lines.silver,
+    bronzeLine: scoreboard?.medalLines.bronze ?? lines.bronze,
     problems: parsed.problems,
     rows: scoreboard?.rows ?? [],
     ownRow: scoreboard?.ownRow ?? null

@@ -95,7 +95,8 @@ async function main() {
     'course_adjustments',
     'vp_records',
     'notes',
-    'materials'
+    'materials',
+    'links'
   ];
   for (const table of PUBLIC_TABLES) {
     const result = await api(`/rest/v1/${table}?select=id&limit=1`);

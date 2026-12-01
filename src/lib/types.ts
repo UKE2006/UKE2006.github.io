@@ -130,3 +130,14 @@ export interface Note {
   created_at: string;
   updated_at: string;
 }
+
+export interface LinkItem {
+  id: string;
+  title: string;
+  url: string;
+  description: string;
+  category: string;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}

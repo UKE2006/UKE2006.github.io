@@ -752,7 +752,10 @@ function cardClass(record: VpRecord): string[] {
             <div class="vp-board-head">
               <div>
                 <h3>最终榜单</h3>
-                <p class="ws-muted">仅最终榜单，不做回放。共 {{ board.totalTeams }} 支队伍。</p>
+                <p class="ws-muted">
+                  仅最终榜单，不做回放。共 {{ board.totalTeams }} 支队伍（正式 {{ board.officialTeams }} 支）；
+                  打星队伍不参与奖牌，奖牌线按正式队伍排名计算。
+                </p>
               </div>
               <button v-if="board.ownRow" class="btn btn--sm" type="button" @click="scrollToOwn">定位我的队伍</button>
             </div>
@@ -779,7 +782,10 @@ function cardClass(record: VpRecord): string[] {
                         row.medal ? 'medal-' + row.medal : ''
                       ]"
                     >
-                      <td class="vp-rank">
+                      <td
+                        class="vp-rank"
+                        :title="row.officialRank ? `正式排名：第 ${row.officialRank} 名` : '打星队伍（不参与奖牌）'"
+                      >
                         <span v-if="row.medal" class="vp-medal-dot" :class="medalClass(row.medal)" :title="medalLabel(row.medal)"></span>
                         {{ row.rank }}
                       </td>
@@ -787,7 +793,7 @@ function cardClass(record: VpRecord): string[] {
                         <div class="vp-team-name">
                           {{ row.name }}
                           <span v-if="row.own" class="vp-you">YOU</span>
-                          <span v-if="!row.official" class="vp-unofficial">unofficial</span>
+                          <span v-if="!row.official" class="vp-unofficial">打星</span>
                         </div>
                         <div class="vp-team-org">{{ row.organization }}</div>
                         <div v-if="row.members.length > 0" class="vp-team-members">{{ row.members.join('、') }}</div>

@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 import { getSupabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../composables/useAuth';
 import { withBase } from '../../utils/url';
+import LinkedText from '../LinkedText.vue';
 import type { Course, CourseSlot, CourseType, Semester } from '../../lib/types';
 import {
   PERIODS,
@@ -642,7 +643,7 @@ function closeCourseModal() {
           </ul>
           <p v-else class="course-slot-empty">还没有设置上课时段</p>
 
-          <p v-if="bundle.course.description" class="course-desc">{{ bundle.course.description }}</p>
+          <p v-if="bundle.course.description" class="course-desc"><LinkedText :text="bundle.course.description" /></p>
 
           <div v-if="bundle.course.self_study_html_path || (isOwner && paths[bundle.course.id])" class="course-links">
             <a

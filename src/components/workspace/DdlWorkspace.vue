@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { getSupabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../composables/useAuth';
 import { withBase } from '../../utils/url';
+import LinkedText from '../LinkedText.vue';
 import type { DdlItem, DdlKind, DdlStatus } from '../../lib/types';
 
 const configured = isSupabaseConfigured;
@@ -501,7 +502,7 @@ async function copyPath(item: DdlItem) {
                   >{{ dueInfo(item).label }}</span>
                 </div>
                 <p class="ddl-due">截止 {{ formatDateTime(item.due_at) }}</p>
-                <p v-if="item.notes" class="ddl-notes">{{ item.notes }}</p>
+                <p v-if="item.notes" class="ddl-notes"><LinkedText :text="item.notes" /></p>
 
                 <template v-if="isOwner && item.kind === 'homework'">
                   <div v-if="paths[item.id]" class="ddl-path">

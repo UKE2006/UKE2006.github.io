@@ -154,6 +154,78 @@ check(
 );
 check('新版 srk 不会出现未命名队伍', localizedBoard.rows.every((row) => row.name !== '未命名队伍'));
 
+// 正式队伍 / 打星队伍：打星不参与奖牌，奖牌按正式排名计算
+const starSrk = {
+  type: 'general',
+  version: '0.3.14',
+  contest: { title: { 'zh-CN': '打星测试赛' } },
+  problems: [
+    { alias: 'A', title: 'A' },
+    { alias: 'B', title: 'B' }
+  ],
+  rows: [
+    {
+      user: { name: '打星强队', organization: 'X', official: false },
+      score: { value: 2, time: [100, 'min'] },
+      statuses: [
+        { result: 'AC', tries: 1, time: [100, 's'] },
+        { result: 'AC', tries: 1, time: [200, 's'] }
+      ]
+    },
+    {
+      user: { name: '正式第一', organization: 'Y', official: true },
+      score: { value: 2, time: [200, 'min'] },
+      statuses: [
+        { result: 'AC', tries: 1, time: [300, 's'] },
+        { result: 'AC', tries: 1, time: [600, 's'] }
+      ]
+    },
+    {
+      user: { name: '打星二队', organization: 'Z', official: false },
+      score: { value: 1, time: [20, 'min'] },
+      statuses: [
+        { result: 'AC', tries: 1, time: [1200, 's'] },
+        { result: null }
+      ]
+    },
+    {
+      user: { name: '正式第二', organization: 'W', official: true },
+      score: { value: 1, time: [50, 'min'] },
+      statuses: [
+        { result: 'AC', tries: 1, time: [3000, 's'] },
+        { result: null }
+      ]
+    },
+    {
+      user: { name: '正式第三', organization: 'V', official: true },
+      score: { value: 0, time: [0, 'min'] },
+      statuses: [{ result: null }, { result: null }]
+    }
+  ]
+};
+const starBoard = buildScoreboard({
+  raw_srk: starSrk,
+  raw_session: null,
+  gold_line: 1,
+  silver_line: 2,
+  bronze_line: 3
+});
+check('打星队伍不参与奖牌', starBoard.rows.filter((row) => !row.official).every((row) => row.medal === null));
+check('正式第一拿金牌', starBoard.rows.find((row) => row.name === '正式第一')?.medal === 'gold');
+check('正式第二拿银牌', starBoard.rows.find((row) => row.name === '正式第二')?.medal === 'silver');
+check('正式第三拿铜牌', starBoard.rows.find((row) => row.name === '正式第三')?.medal === 'bronze');
+check(
+  '正式排名在正式队伍内计算',
+  starBoard.rows.find((row) => row.name === '正式第一')?.officialRank === 1 &&
+    starBoard.rows.find((row) => row.name === '正式第二')?.officialRank === 2,
+  JSON.stringify(starBoard.rows.map((row) => ({ name: row.name, rank: row.rank, officialRank: row.officialRank })))
+);
+check(
+  '总队伍 / 正式队伍统计正确',
+  starBoard.totalTeams === 5 && starBoard.officialTeams === 3,
+  JSON.stringify({ total: starBoard.totalTeams, official: starBoard.officialTeams })
+);
+
 console.log(
   `\n新版 srk（本地化队名）示例：${localizedBoard.rows[0].rank} · ${localizedBoard.rows[0].name} · ${localizedBoard.rows[0].organization}`
 );

@@ -31,6 +31,7 @@ export const NAV = [
   { href: '/vp/', label: 'VP' },
   { href: '/notes/', label: '笔记' },
   { href: '/materials/', label: '资料' },
+  { href: '/links/', label: '链接' },
   { href: '/about/', label: '关于' }
 ];
 

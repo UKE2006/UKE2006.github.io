@@ -34,8 +34,8 @@ export type AbilityDimensionId = (typeof ABILITY_DIMENSIONS)[number]['id'];
 const DIMENSION_IDS = new Set<string>(ABILITY_DIMENSIONS.map((dimension) => dimension.id));
 
 export const ABILITY_INITIAL_RATING = 1500;
-export const ABILITY_K = 24;
-export const ABILITY_MAX_SWING = 80;
+export const ABILITY_K = 120;
+export const ABILITY_MAX_SWING = 160;
 export const ABILITY_MIN = 400;
 export const ABILITY_MAX = 4500;
 
@@ -153,6 +153,28 @@ export function dimensionLabel(id: AbilityDimensionId): string {
 
 export function difficultyLabel(difficulty: number): string {
   return String(Math.round(difficulty));
+}
+
+export type AbilityRatingTier =
+  | 'legendary'
+  | 'red'
+  | 'orange'
+  | 'violet'
+  | 'blue'
+  | 'cyan'
+  | 'green'
+  | 'gray';
+
+/** 能力值分段颜色：参考 CF 的段位色，3000+ 用黑红渐变 */
+export function abilityRatingTier(value: number): AbilityRatingTier {
+  if (value >= 3000) return 'legendary';
+  if (value >= 2400) return 'red';
+  if (value >= 2100) return 'orange';
+  if (value >= 1900) return 'violet';
+  if (value >= 1600) return 'blue';
+  if (value >= 1400) return 'cyan';
+  if (value >= 1200) return 'green';
+  return 'gray';
 }
 
 /** 解析并校验 .vp-ability.json 文件；失败时给出可读错误 */

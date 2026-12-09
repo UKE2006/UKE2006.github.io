@@ -10,6 +10,7 @@ import {
   MAX_WRONG_ATTEMPT_PENALTY,
   SOLVED_WEIGHT,
   UNATTEMPTED_WEIGHT,
+  abilityRatingTier,
   computeAbilityHistory,
   dimensionLabel,
   vpTimestampOf,
@@ -325,6 +326,10 @@ function formatRating(value: number): string {
   return value.toFixed(1);
 }
 
+function ratingClass(value: number): string {
+  return `rating-text is-cf-${abilityRatingTier(value)}`;
+}
+
 function formatDelta(value: number): string {
   if (Math.abs(value) < 0.05) return '±0.0';
   return `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
@@ -383,7 +388,7 @@ onMounted(loadAbility);
         <div class="ability-summary">
           <div class="ability-summary__main">
             <span>总体能力</span>
-            <strong>{{ formatRating(history.currentOverall) }}</strong>
+            <strong :class="ratingClass(history.currentOverall)">{{ formatRating(history.currentOverall) }}</strong>
             <em :class="overallDelta >= 0 ? 'is-up' : 'is-down'">
               {{ formatDelta(overallDelta) }}
             </em>
@@ -445,7 +450,7 @@ onMounted(loadAbility);
                 :style="{ left: `${(radarHover.x / RADAR.width) * 100}%`, top: `${(radarHover.y / RADAR.height) * 100}%` }"
               >
                 <span>{{ radarHover.label }}</span>
-                <strong>{{ formatRating(radarHover.value) }}</strong>
+                <strong :class="ratingClass(radarHover.value)">{{ formatRating(radarHover.value) }}</strong>
                 <em :class="radarHover.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(radarHover.delta) }}</em>
               </div>
             </div>
@@ -482,7 +487,7 @@ onMounted(loadAbility);
                 >
                   <div class="ability-trend__tooltip-line">
                     <span>{{ trendHover.date }}</span>
-                    <strong>{{ formatRating(trendHover.value) }}</strong>
+                    <strong :class="ratingClass(trendHover.value)">{{ formatRating(trendHover.value) }}</strong>
                     <em :class="trendHover.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(trendHover.delta) }}</em>
                   </div>
                   <small>{{ trendHover.name }}</small>
@@ -490,7 +495,7 @@ onMounted(loadAbility);
               </div>
               <p class="ability-chart-note">
                 {{ selectedDimension === 'overall' ? '总体' : dimensionLabel(selectedDimension) }}当前
-                <strong>{{ formatRating(selectedDimension === 'overall' ? history.currentOverall : history.current[selectedDimension]) }}</strong>
+                <strong :class="ratingClass(selectedDimension === 'overall' ? history.currentOverall : history.current[selectedDimension])">{{ formatRating(selectedDimension === 'overall' ? history.currentOverall : history.current[selectedDimension]) }}</strong>
               </p>
             </div>
           </section>
@@ -503,7 +508,7 @@ onMounted(loadAbility);
           <div class="ability-dimensions">
             <div v-for="row in currentDimensionRows" :key="row.id" class="ability-dimension">
               <span>{{ row.label }}</span>
-              <strong>{{ formatRating(row.value) }}</strong>
+              <strong :class="ratingClass(row.value)">{{ formatRating(row.value) }}</strong>
               <em :class="row.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(row.delta) }}</em>
             </div>
           </div>
@@ -524,7 +529,7 @@ onMounted(loadAbility);
               <span class="ability-history__date">{{ snapshot.date }}</span>
               <span class="ability-history__name">{{ snapshot.contestName }}</span>
               <span class="ability-history__solved">{{ snapshot.solved }} 题</span>
-              <strong>{{ formatRating(snapshot.overall) }}</strong>
+              <strong :class="ratingClass(snapshot.overall)">{{ formatRating(snapshot.overall) }}</strong>
               <em :class="snapshot.overallDelta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(snapshot.overallDelta) }}</em>
             </a>
           </div>

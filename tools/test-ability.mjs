@@ -6,6 +6,7 @@
 import {
   ABILITY_INITIAL_RATING,
   ABILITY_DIMENSIONS,
+  abilityRatingTier,
   computeAbilityHistory,
   formatAbilityDate,
   parseAbilityFile,
@@ -204,6 +205,19 @@ check(
   JSON.stringify({ got: vpDateHistory.snapshots[0].date, expected: formatAbilityDate(vpTime) })
 );
 check('vpTimestampOf 优先 session.firstStartedAt', new Date(vpTimestampOf({ exportedAt: '2026-03-04T12:00:00+08:00', session: { firstStartedAt: new Date(vpTime).getTime() } }, '2025-01-01T00:00:00Z')).toISOString() === new Date(vpTime).toISOString());
+
+check(
+  '能力值 CF 分段颜色',
+  abilityRatingTier(3000) === 'legendary' &&
+    abilityRatingTier(2400) === 'red' &&
+    abilityRatingTier(2100) === 'orange' &&
+    abilityRatingTier(1900) === 'violet' &&
+    abilityRatingTier(1600) === 'blue' &&
+    abilityRatingTier(1400) === 'cyan' &&
+    abilityRatingTier(1200) === 'green' &&
+    abilityRatingTier(1199) === 'gray',
+  JSON.stringify([3000, 2400, 2100, 1900, 1600, 1400, 1200, 1199].map(abilityRatingTier))
+);
 
 console.log(`\n===== 能力图逻辑：${pass} 通过 / ${fail} 失败 =====`);
 process.exit(fail ? 1 : 0);

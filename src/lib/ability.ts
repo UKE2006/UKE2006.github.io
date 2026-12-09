@@ -1,0 +1,287 @@
+/**
+ * VP 能力图：题目元数据解析 + 自建评分模型
+ *
+ * 规则（不是官方 XCPC Rating，只是类似的透明模型）：
+ * - 13 个维度，初始 1500 分
+ * - 题目难度使用 CF 式分数（建议 800-3500）
+ * - 期望通过率：E = 1 / (1 + 10^((difficulty - ability)/400))
+ * - 已通过：实际表现 1，但每错一次扣一点表现分
+ * - 尝试但未通过：实际表现 0，权重较高
+ * - 完全没提交：实际表现 0，但权重较低（仍然计入，避免“没开题就无损”）
+ * - 每场每个维度按题目权重计算平均 surprise，再乘 K 并限制单场幅度
+ */
+
+import { computeSessionStats } from './vp.ts';
+
+export const ABILITY_DIMENSIONS = [
+  { id: 'geometry', label: '计算几何' },
+  { id: 'thinking_simulation', label: '思维与模拟' },
+  { id: 'basics', label: '基础技巧' },
+  { id: 'search', label: '搜索' },
+  { id: 'data_structure', label: '数据结构' },
+  { id: 'divide_conquer', label: '分治与离线' },
+  { id: 'flow_matching', label: '网络流与匹配' },
+  { id: 'string', label: '字符串' },
+  { id: 'dp', label: '动态规划' },
+  { id: 'randomized', label: '随机与近似' },
+  { id: 'graph', label: '图论' },
+  { id: 'probability_game', label: '概率与博弈' },
+  { id: 'math', label: '数学' }
+] as const;
+
+export type AbilityDimensionId = (typeof ABILITY_DIMENSIONS)[number]['id'];
+
+const DIMENSION_IDS = new Set<string>(ABILITY_DIMENSIONS.map((dimension) => dimension.id));
+
+export const ABILITY_INITIAL_RATING = 1500;
+export const ABILITY_K = 24;
+export const ABILITY_MAX_SWING = 80;
+export const ABILITY_MIN = 400;
+export const ABILITY_MAX = 4500;
+
+/** 题目结果权重 */
+export const SOLVED_WEIGHT = 1;
+export const FAILED_WEIGHT = 0.7;
+export const UNATTEMPTED_WEIGHT = 0.25;
+export const WRONG_ATTEMPT_PENALTY = 0.06;
+export const MAX_WRONG_ATTEMPT_PENALTY = 0.4;
+
+export const DIFFICULTY_MIN = 400;
+export const DIFFICULTY_MAX = 5000;
+
+export interface AbilityProblemMeta {
+  alias: string;
+  title: string;
+  difficulty: number;
+  dimensions: AbilityDimensionId[];
+  confidence?: string;
+  note?: string;
+}
+
+export interface AbilityFile {
+  version: number;
+  difficultyScale: string;
+  contest?: {
+    name?: string;
+    date?: string;
+  };
+  problems: AbilityProblemMeta[];
+  raw: unknown;
+}
+
+export interface AbilityContestInput {
+  recordId: string;
+  contestName: string;
+  contestDate: string | null;
+  createdAt: string;
+  meta: unknown;
+  session: unknown;
+}
+
+export interface AbilitySnapshot {
+  recordId: string;
+  contestName: string;
+  date: string;
+  dimensions: Record<AbilityDimensionId, number>;
+  overall: number;
+  deltas: Partial<Record<AbilityDimensionId, number>>;
+  solved: number;
+  attempted: number;
+}
+
+export interface AbilityHistory {
+  snapshots: AbilitySnapshot[];
+  current: Record<AbilityDimensionId, number>;
+  currentOverall: number;
+  latestDeltas: Partial<Record<AbilityDimensionId, number>>;
+}
+
+function asObject(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+function asString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function asNumber(value: unknown): number | null {
+  const number = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+export function dimensionLabel(id: AbilityDimensionId): string {
+  return ABILITY_DIMENSIONS.find((dimension) => dimension.id === id)?.label ?? id;
+}
+
+export function difficultyLabel(difficulty: number): string {
+  return String(Math.round(difficulty));
+}
+
+/** 解析并校验 .vp-ability.json 文件；失败时给出可读错误 */
+export function parseAbilityFile(raw: unknown): AbilityFile {
+  if (typeof raw !== 'object' || raw === null) {
+    throw new Error('不是有效的 .vp-ability.json 文件（顶层不是对象）');
+  }
+  const object = raw as Record<string, unknown>;
+  const problemsRaw = Array.isArray(object.problems) ? object.problems : null;
+  if (!problemsRaw || problemsRaw.length === 0) {
+    throw new Error('能力文件缺少 problems 数组');
+  }
+
+  const seenAliases = new Set<string>();
+  const problems: AbilityProblemMeta[] = problemsRaw.map((item, index) => {
+    const problem = asObject(item);
+    const alias = asString(problem.alias).trim();
+    if (!alias) throw new Error(`第 ${index + 1} 题缺少 alias`);
+    if (seenAliases.has(alias)) throw new Error(`题目 alias「${alias}」重复`);
+    seenAliases.add(alias);
+
+    const difficulty = asNumber(problem.difficulty);
+    if (difficulty == null || difficulty < DIFFICULTY_MIN || difficulty > DIFFICULTY_MAX) {
+      throw new Error(`题目 ${alias} 的 difficulty 需要在 ${DIFFICULTY_MIN}-${DIFFICULTY_MAX} 之间`);
+    }
+
+    const dimensionsRaw = Array.isArray(problem.dimensions) ? problem.dimensions : [];
+    const dimensions: AbilityDimensionId[] = [];
+    for (const dimension of dimensionsRaw) {
+      const id = asString(dimension);
+      if (!DIMENSION_IDS.has(id)) throw new Error(`题目 ${alias} 有未知维度「${id}」`);
+      if (!dimensions.includes(id as AbilityDimensionId)) dimensions.push(id as AbilityDimensionId);
+    }
+    if (dimensions.length === 0) throw new Error(`题目 ${alias} 至少需要一个能力维度`);
+
+    return {
+      alias,
+      title: asString(problem.title) || alias,
+      difficulty,
+      dimensions,
+      confidence: asString(problem.confidence) || undefined,
+      note: asString(problem.note) || undefined
+    };
+  });
+
+  const contest = asObject(object.contest);
+  return {
+    version: asNumber(object.version) ?? 1,
+    difficultyScale: asString(object.difficultyScale) || 'cf-800-3500',
+    contest: {
+      name: asString(contest.name) || undefined,
+      date: asString(contest.date) || undefined
+    },
+    problems,
+    raw
+  };
+}
+
+export interface AbilityFileSummary {
+  problemCount: number;
+  dimensionCount: number;
+  lowConfidenceCount: number;
+}
+
+export function summarizeAbilityFile(file: AbilityFile): AbilityFileSummary {
+  return {
+    problemCount: file.problems.length,
+    dimensionCount: new Set(file.problems.flatMap((problem) => problem.dimensions)).size,
+    lowConfidenceCount: file.problems.filter((problem) => problem.confidence === 'low').length
+  };
+}
+
+function emptyDimensions(): Record<AbilityDimensionId, number> {
+  return Object.fromEntries(
+    ABILITY_DIMENSIONS.map((dimension) => [dimension.id, ABILITY_INITIAL_RATING])
+  ) as Record<AbilityDimensionId, number>;
+}
+
+function round(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/** 按时间顺序重放带能力元数据的比赛，得到每场快照和当前能力 */
+export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHistory {
+  const current = emptyDimensions();
+  const snapshots: AbilitySnapshot[] = [];
+  const sorted = [...records].sort((a, b) => {
+    const dateA = a.contestDate || a.createdAt;
+    const dateB = b.contestDate || b.createdAt;
+    if (dateA !== dateB) return dateA.localeCompare(dateB);
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+
+  for (const record of sorted) {
+    let meta: AbilityFile;
+    try {
+      meta = parseAbilityFile(record.meta);
+    } catch {
+      continue;
+    }
+    const stats = computeSessionStats(record.session);
+    const deltas: Partial<Record<AbilityDimensionId, number>> = {};
+    const next = { ...current };
+    let hasAttempt = false;
+
+    for (const dimension of ABILITY_DIMENSIONS) {
+      let surpriseSum = 0;
+      let weightSum = 0;
+
+      for (const problem of meta.problems) {
+        if (!problem.dimensions.includes(dimension.id)) continue;
+        const cell = stats.cellsByAlias.get(problem.alias);
+        let actual = 0;
+        let weight = UNATTEMPTED_WEIGHT;
+
+        if (cell) {
+          hasAttempt = true;
+          if (cell.solved) {
+            const failures = Math.max(0, cell.tries - 1);
+            actual = Math.max(0.6, 1 - Math.min(MAX_WRONG_ATTEMPT_PENALTY, failures * WRONG_ATTEMPT_PENALTY));
+            weight = SOLVED_WEIGHT;
+          } else {
+            actual = 0;
+            weight = FAILED_WEIGHT;
+          }
+        }
+
+        const expected =
+          1 / (1 + Math.pow(10, (problem.difficulty - current[dimension.id]) / 400));
+        surpriseSum += weight * (actual - expected);
+        weightSum += weight;
+      }
+
+      if (weightSum > 0) {
+        const rawDelta = (ABILITY_K * surpriseSum) / weightSum;
+        const delta = Math.max(-ABILITY_MAX_SWING, Math.min(ABILITY_MAX_SWING, rawDelta));
+        next[dimension.id] = Math.max(ABILITY_MIN, Math.min(ABILITY_MAX, current[dimension.id] + delta));
+        deltas[dimension.id] = round(next[dimension.id] - current[dimension.id]);
+      }
+    }
+
+    if (!hasAttempt) continue;
+
+    const overall = round(
+      ABILITY_DIMENSIONS.reduce((sum, dimension) => sum + next[dimension.id], 0) /
+        ABILITY_DIMENSIONS.length
+    );
+    for (const dimension of ABILITY_DIMENSIONS) {
+      current[dimension.id] = next[dimension.id];
+    }
+    snapshots.push({
+      recordId: record.recordId,
+      contestName: record.contestName,
+      date: record.contestDate || record.createdAt.slice(0, 10),
+      dimensions: { ...next },
+      overall,
+      deltas,
+      solved: stats.solved,
+      attempted: stats.cellsByAlias.size
+    });
+  }
+
+  const latest = snapshots[snapshots.length - 1];
+  return {
+    snapshots,
+    current,
+    currentOverall: latest?.overall ?? ABILITY_INITIAL_RATING,
+    latestDeltas: latest?.deltas ?? {}
+  };
+}

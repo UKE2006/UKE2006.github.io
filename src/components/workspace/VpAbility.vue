@@ -1,0 +1,396 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { getSupabase, isSupabaseConfigured } from '../../lib/supabase';
+import { withBase } from '../../utils/url';
+import {
+  ABILITY_DIMENSIONS,
+  ABILITY_INITIAL_RATING,
+  ABILITY_K,
+  FAILED_WEIGHT,
+  MAX_WRONG_ATTEMPT_PENALTY,
+  SOLVED_WEIGHT,
+  UNATTEMPTED_WEIGHT,
+  computeAbilityHistory,
+  dimensionLabel,
+  type AbilityDimensionId
+} from '../../lib/ability';
+
+interface AbilityRecordRow {
+  id: string;
+  contest_name: string;
+  contest_date: string | null;
+  created_at: string;
+  problem_meta: unknown;
+  raw_session: unknown;
+}
+
+const configured = isSupabaseConfigured;
+const loading = ref(true);
+const loadError = ref('');
+const rows = ref<AbilityRecordRow[]>([]);
+
+const history = computed(() => {
+  const inputs = rows.value
+    .filter((row) => row.problem_meta && row.raw_session)
+    .map((row) => ({
+      recordId: row.id,
+      contestName: row.contest_name,
+      contestDate: row.contest_date,
+      createdAt: row.created_at,
+      meta: row.problem_meta,
+      session: row.raw_session
+    }));
+  return computeAbilityHistory(inputs);
+});
+
+const latestSnapshot = computed(() => history.value.snapshots[history.value.snapshots.length - 1] ?? null);
+const coveredCount = computed(() => history.value.snapshots.length);
+const overallDelta = computed(() => {
+  const snapshots = history.value.snapshots;
+  if (snapshots.length < 2) return 0;
+  return snapshots[snapshots.length - 1].overall - snapshots[snapshots.length - 2].overall;
+});
+
+const dimensions = ABILITY_DIMENSIONS;
+const RADAR = { width: 460, height: 430, cx: 230, cy: 205, radius: 132, labelRadius: 168 };
+
+const radarDomain = computed(() => {
+  const values = Object.values(history.value.current);
+  let min = Math.min(1400, Math.min(...values) - 80);
+  let max = Math.max(1700, Math.max(...values) + 80);
+  min = Math.floor(min / 50) * 50;
+  max = Math.ceil(max / 50) * 50;
+  return { min, max };
+});
+
+function polar(index: number, radius: number): { x: number; y: number } {
+  const angle = -Math.PI / 2 + (Math.PI * 2 * index) / dimensions.length;
+  return {
+    x: RADAR.cx + Math.cos(angle) * radius,
+    y: RADAR.cy + Math.sin(angle) * radius
+  };
+}
+
+function radarPoint(index: number, value: number, radius = RADAR.radius): { x: number; y: number } {
+  const ratio = Math.max(0, Math.min(1, (value - radarDomain.value.min) / (radarDomain.value.max - radarDomain.value.min)));
+  return polar(index, radius * ratio);
+}
+
+const radarPolygon = computed(() =>
+  dimensions
+    .map((dimension, index) => {
+      const point = radarPoint(index, history.value.current[dimension.id]);
+      return `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+    })
+    .join(' ')
+);
+
+const radarGrid = computed(() =>
+  [0.25, 0.5, 0.75, 1].map((level) => {
+    const value = radarDomain.value.min + (radarDomain.value.max - radarDomain.value.min) * level;
+    return dimensions
+      .map((_, index) => {
+        const point = radarPoint(index, value);
+        return `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+      })
+      .join(' ');
+  })
+);
+
+const radarAxes = computed(() =>
+  dimensions.map((_, index) => {
+    const point = polar(index, RADAR.radius);
+    return { x: point.x.toFixed(1), y: point.y.toFixed(1), x2: RADAR.cx.toFixed(1), y2: RADAR.cy.toFixed(1) };
+  })
+);
+
+const radarLabels = computed(() =>
+  dimensions.map((dimension, index) => {
+    const point = polar(index, RADAR.labelRadius);
+    const cos = Math.cos(-Math.PI / 2 + (Math.PI * 2 * index) / dimensions.length);
+    const anchor = cos > 0.35 ? 'start' : cos < -0.35 ? 'end' : 'middle';
+    return {
+      id: dimension.id,
+      label: dimension.label,
+      x: point.x.toFixed(1),
+      y: point.y.toFixed(1),
+      anchor
+    };
+  })
+);
+
+const radarDots = computed(() =>
+  dimensions.map((dimension, index) => {
+    const point = radarPoint(index, history.value.current[dimension.id]);
+    return { x: point.x.toFixed(1), y: point.y.toFixed(1), id: dimension.id };
+  })
+);
+
+const selectedDimension = ref<'overall' | AbilityDimensionId>('overall');
+const trendOptions = [
+  { id: 'overall' as const, label: '总体' },
+  ...dimensions.map((dimension) => ({ id: dimension.id, label: dimension.label }))
+];
+
+const trendChart = computed(() => {
+  const snapshots = history.value.snapshots;
+  if (snapshots.length === 0) return null;
+  const values = snapshots.map((snapshot) =>
+    selectedDimension.value === 'overall'
+      ? snapshot.overall
+      : snapshot.dimensions[selectedDimension.value]
+  );
+  const width = 680;
+  const height = 260;
+  const left = 48;
+  const right = 24;
+  const top = 22;
+  const bottom = 38;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  if (max - min < 100) {
+    const middle = (max + min) / 2;
+    min = middle - 50;
+    max = middle + 50;
+  }
+  min = Math.floor((min - 20) / 50) * 50;
+  max = Math.ceil((max + 20) / 50) * 50;
+
+  const xFor = (index: number) =>
+    snapshots.length === 1
+      ? left + plotWidth / 2
+      : left + (index / (snapshots.length - 1)) * plotWidth;
+  const yFor = (value: number) => top + ((max - value) / (max - min)) * plotHeight;
+
+  const points = values.map((value, index) => ({
+    x: Number(xFor(index).toFixed(1)),
+    y: Number(yFor(value).toFixed(1)),
+    value,
+    date: snapshots[index].date,
+    name: snapshots[index].contestName
+  }));
+  const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`).join(' ');
+  const grid = [0, 1, 2, 3, 4].map((index) => {
+    const value = min + ((max - min) * index) / 4;
+    return { y: Number(yFor(value).toFixed(1)), label: Math.round(value) };
+  });
+  const labelEvery = Math.max(1, Math.ceil(snapshots.length / 8));
+
+  return {
+    width,
+    height,
+    points,
+    path,
+    grid,
+    xLabels: points.map((point, index) => ({
+      x: point.x,
+      label: point.date.slice(5),
+      show: index % labelEvery === 0 || index === points.length - 1
+    })),
+    min,
+    max
+  };
+});
+
+const currentDimensionRows = computed(() =>
+  dimensions.map((dimension) => ({
+    id: dimension.id,
+    label: dimension.label,
+    value: history.value.current[dimension.id],
+    delta: history.value.latestDeltas[dimension.id] ?? 0
+  }))
+);
+
+const snapshotRows = computed(() =>
+  history.value.snapshots.map((snapshot, index) => {
+    const previous = history.value.snapshots[index - 1];
+    return {
+      ...snapshot,
+      overallDelta: previous ? snapshot.overall - previous.overall : 0
+    };
+  })
+);
+
+function formatRating(value: number): string {
+  return value.toFixed(1);
+}
+
+function formatDelta(value: number): string {
+  if (Math.abs(value) < 0.05) return '±0.0';
+  return `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
+}
+
+async function loadAbility() {
+  if (!configured) {
+    loading.value = false;
+    return;
+  }
+  loading.value = true;
+  loadError.value = '';
+  try {
+    const { data, error } = await getSupabase()
+      .from('vp_records')
+      .select('*')
+      .order('contest_date', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    rows.value = (data ?? []) as AbilityRecordRow[];
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(loadAbility);
+</script>
+
+<template>
+  <div class="wrap ws-page">
+    <div v-if="!configured" class="ws-notice">
+      尚未配置 Supabase，无法读取能力图数据。
+    </div>
+    <div v-else-if="loading" class="ws-loading">加载中…</div>
+    <div v-else-if="loadError" class="ws-error">加载失败：{{ loadError }}</div>
+
+    <template v-else>
+      <div class="ability-page-head">
+        <div>
+          <p class="ws-subtitle">
+            由带题目元数据的 VP 记录累计而成；没有能力元数据的旧记录不会影响这里。
+          </p>
+        </div>
+        <a class="btn btn--sm" :href="withBase('/vp/')">← 返回 VP 记录</a>
+      </div>
+
+      <div v-if="coveredCount === 0" class="ws-empty ability-empty">
+        <strong>还没有能力数据</strong>
+        创建 VP 记录时导入 <code>.vp-ability.json</code> 后，这里会生成 13 维能力雷达和趋势图。
+        旧记录不会自动补算；如果想补一场，可以在 VP 记录编辑里附加能力文件。
+      </div>
+
+      <template v-else>
+        <div class="ability-summary">
+          <div class="ability-summary__main">
+            <span>总体能力</span>
+            <strong>{{ formatRating(history.currentOverall) }}</strong>
+            <em :class="overallDelta >= 0 ? 'is-up' : 'is-down'">
+              {{ formatDelta(overallDelta) }}
+            </em>
+          </div>
+          <div class="ability-summary__item">
+            <span>已计入比赛</span>
+            <strong>{{ coveredCount }} 场</strong>
+          </div>
+          <div class="ability-summary__item">
+            <span>最近一场</span>
+            <strong>{{ latestSnapshot?.contestName ?? '—' }}</strong>
+            <small>{{ latestSnapshot?.date ?? '' }}</small>
+          </div>
+        </div>
+
+        <div class="ability-overview">
+          <section class="ability-card">
+            <div class="ability-card__head">
+              <h2>能力雷达</h2>
+              <span>13 维 · 当前值</span>
+            </div>
+            <svg class="ability-radar" :viewBox="`0 0 ${RADAR.width} ${RADAR.height}`" role="img" aria-label="13 维 VP 能力雷达图">
+              <polygon v-for="(points, index) in radarGrid" :key="`grid-${index}`" class="ability-radar__grid" :points="points" />
+              <line
+                v-for="axis in radarAxes"
+                :key="`axis-${axis.x2}-${axis.y2}`"
+                class="ability-radar__axis"
+                :x1="axis.x"
+                :y1="axis.y"
+                :x2="axis.x2"
+                :y2="axis.y2"
+              />
+              <polygon class="ability-radar__area" :points="radarPolygon" />
+              <circle v-for="dot in radarDots" :key="`dot-${dot.id}`" class="ability-radar__dot" :cx="dot.x" :cy="dot.y" r="2.8" />
+              <text
+                v-for="label in radarLabels"
+                :key="`label-${label.id}`"
+                class="ability-radar__label"
+                :x="label.x"
+                :y="label.y"
+                :text-anchor="label.anchor"
+                dominant-baseline="middle"
+              >{{ label.label }}</text>
+            </svg>
+          </section>
+
+          <section class="ability-card">
+            <div class="ability-card__head">
+              <h2>能力变化</h2>
+              <select v-model="selectedDimension" class="ws-select ability-trend__select" aria-label="选择能力维度">
+                <option v-for="option in trendOptions" :key="option.id" :value="option.id">{{ option.label }}</option>
+              </select>
+            </div>
+            <div v-if="trendChart" class="ability-trend">
+              <svg :viewBox="`0 0 ${trendChart.width} ${trendChart.height}`" role="img" aria-label="能力趋势图">
+                <g class="ability-trend__grid">
+                  <line v-for="line in trendChart.grid" :key="`grid-${line.label}`" x1="48" x2="656" :y1="line.y" :y2="line.y" />
+                </g>
+                <g class="ability-trend__labels">
+                  <text v-for="line in trendChart.grid" :key="`ylab-${line.label}`" x="40" :y="line.y + 4" text-anchor="end">{{ line.label }}</text>
+                  <text v-for="label in trendChart.xLabels.filter((item) => item.show)" :key="`x-${label.label}`" :x="label.x" y="244" text-anchor="middle">{{ label.label }}</text>
+                </g>
+                <path class="ability-trend__line" :d="trendChart.path" />
+                <g v-for="point in trendChart.points" :key="`${point.x}-${point.y}`">
+                  <circle class="ability-trend__point" :cx="point.x" :cy="point.y" r="3.5">
+                    <title>{{ point.date }} · {{ point.name }} · {{ formatRating(point.value) }}</title>
+                  </circle>
+                </g>
+              </svg>
+              <p class="ability-chart-note">
+                {{ selectedDimension === 'overall' ? '总体' : dimensionLabel(selectedDimension) }}当前
+                <strong>{{ formatRating(selectedDimension === 'overall' ? history.currentOverall : history.current[selectedDimension]) }}</strong>
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <section class="ability-card">
+          <div class="ability-card__head">
+            <h2>13 维能力</h2>
+            <span>越靠右越强 · 括号内为最近一场变化</span>
+          </div>
+          <div class="ability-dimensions">
+            <div v-for="row in currentDimensionRows" :key="row.id" class="ability-dimension">
+              <span>{{ row.label }}</span>
+              <strong>{{ formatRating(row.value) }}</strong>
+              <em :class="row.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(row.delta) }}</em>
+            </div>
+          </div>
+        </section>
+
+        <section class="ability-card">
+          <div class="ability-card__head">
+            <h2>能力变化记录</h2>
+            <span>仅列出带能力元数据的比赛</span>
+          </div>
+          <div class="ability-history">
+            <div v-for="snapshot in snapshotRows.slice().reverse()" :key="snapshot.recordId" class="ability-history__row">
+              <span class="ability-history__date">{{ snapshot.date }}</span>
+              <span class="ability-history__name">{{ snapshot.contestName }}</span>
+              <span class="ability-history__solved">{{ snapshot.solved }} 题</span>
+              <strong>{{ formatRating(snapshot.overall) }}</strong>
+              <em :class="snapshot.overallDelta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(snapshot.overallDelta) }}</em>
+            </div>
+          </div>
+        </section>
+
+        <p class="ability-formula">
+          自建评分模型（不是官方 XCPC Rating）：每维初始 {{ ABILITY_INITIAL_RATING }} 分，K={{ ABILITY_K }}；
+          已通过题权重 {{ SOLVED_WEIGHT }}，尝试未过权重 {{ FAILED_WEIGHT }}，未提交权重 {{ UNATTEMPTED_WEIGHT }}；
+          通过题的每次错误最多扣 {{ MAX_WRONG_ATTEMPT_PENALTY * 100 }}% 表现分。只有成功解析
+          <code>.vp-ability.json</code> 的比赛参与计算。
+        </p>
+      </template>
+    </template>
+  </div>
+</template>

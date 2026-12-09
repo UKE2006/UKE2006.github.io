@@ -1,0 +1,174 @@
+/**
+ * 能力图纯函数自测
+ * 用法：node tools/test-ability.mjs
+ */
+
+import {
+  ABILITY_INITIAL_RATING,
+  ABILITY_DIMENSIONS,
+  computeAbilityHistory,
+  parseAbilityFile,
+  summarizeAbilityFile
+} from '../src/lib/ability.ts';
+
+let pass = 0;
+let fail = 0;
+const check = (name, ok, detail = '') => {
+  if (ok) {
+    pass += 1;
+    console.log('PASS  ' + name);
+  } else {
+    fail += 1;
+    console.log('FAIL  ' + name + (detail ? '  ' + detail : ''));
+  }
+};
+
+const meta = {
+  version: 1,
+  difficultyScale: 'cf-800-3500',
+  problems: [
+    { alias: 'A', title: '简单题', difficulty: 1500, dimensions: ['math'], confidence: 'high' },
+    { alias: 'B', title: '难题', difficulty: 3000, dimensions: ['math'], confidence: 'medium' },
+    { alias: 'C', title: '未开题', difficulty: 1200, dimensions: ['math'], confidence: 'high' },
+    { alias: 'D', title: '图论题', difficulty: 1800, dimensions: ['graph'], confidence: 'high' }
+  ]
+};
+const session = {
+  app: 'VP Scoreboard Simulator',
+  team: { name: '单人 VP', organization: 'SEU', members: ['我'] },
+  submissions: [
+    { problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 1800000 },
+    { problem: 'A', accepted: false, pending: false, verdict: 'WA', contestTimeMs: 1200000 },
+    { problem: 'B', accepted: false, pending: false, verdict: 'WA', contestTimeMs: 2400000 },
+    { problem: 'D', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 3000000 }
+  ]
+};
+const file = parseAbilityFile(meta);
+const summary = summarizeAbilityFile(file);
+check('解析能力文件', file.problems.length === 4 && file.difficultyScale === 'cf-800-3500');
+check('能力文件摘要', summary.problemCount === 4 && summary.dimensionCount === 2, JSON.stringify(summary));
+
+const history = computeAbilityHistory([
+  {
+    recordId: 'r1',
+    contestName: '测试赛 1',
+    contestDate: '2026-01-01',
+    createdAt: '2026-01-01T00:00:00Z',
+    meta,
+    session
+  }
+]);
+check('生成一场能力快照', history.snapshots.length === 1, String(history.snapshots.length));
+check(
+  '挑战高难度题后数学能力提升',
+  (history.current.math ?? 0) > ABILITY_INITIAL_RATING,
+  String(history.current.math)
+);
+check('其他维度没有元数据则保持 1500', history.current.geometry === ABILITY_INITIAL_RATING);
+
+// 未提交的题目：计入但权重更小
+const withUnattempted = computeAbilityHistory([
+  {
+    recordId: 'r1',
+    contestName: '含未开题',
+    contestDate: '2026-01-01',
+    createdAt: '2026-01-01T00:00:00Z',
+    meta: {
+      ...meta,
+      problems: [
+        { alias: 'A', title: 'A', difficulty: 1500, dimensions: ['math'] },
+        { alias: 'C', title: '未开题', difficulty: 1200, dimensions: ['math'] }
+      ]
+    },
+    session: {
+      app: 'VP Scoreboard Simulator',
+      team: { name: '单人 VP' },
+      submissions: [{ problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 600000 }]
+    }
+  }
+]);
+const withoutUnattempted = computeAbilityHistory([
+  {
+    recordId: 'r1',
+    contestName: '不含未开题',
+    contestDate: '2026-01-01',
+    createdAt: '2026-01-01T00:00:00Z',
+    meta: {
+      ...meta,
+      problems: [{ alias: 'A', title: 'A', difficulty: 1500, dimensions: ['math'] }]
+    },
+    session: {
+      app: 'VP Scoreboard Simulator',
+      team: { name: '单人 VP' },
+      submissions: [{ problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 600000 }]
+    }
+  }
+]);
+check(
+  '未提交题目计入且降低表现',
+  (withUnattempted.snapshots[0].deltas.math ?? 0) <
+    (withoutUnattempted.snapshots[0].deltas.math ?? 0),
+  JSON.stringify({
+    with: withUnattempted.snapshots[0].deltas.math,
+    without: withoutUnattempted.snapshots[0].deltas.math
+  })
+);
+
+const wrongAttemptPenalty = computeAbilityHistory([
+  {
+    recordId: 'r1',
+    contestName: '测试赛 1',
+    contestDate: '2026-01-01',
+    createdAt: '2026-01-01T00:00:00Z',
+    meta: {
+      ...meta,
+      problems: [{ alias: 'A', title: 'A', difficulty: 1500, dimensions: ['math'] }]
+    },
+    session: {
+      app: 'VP Scoreboard Simulator',
+      team: { name: '单人 VP' },
+      submissions: [
+        { problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 600000 }
+      ]
+    }
+  },
+  {
+    recordId: 'r2',
+    contestName: '测试赛 2',
+    contestDate: '2026-01-02',
+    createdAt: '2026-01-02T00:00:00Z',
+    meta: {
+      ...meta,
+      problems: [{ alias: 'A', title: 'A', difficulty: 1500, dimensions: ['math'] }]
+    },
+    session: {
+      app: 'VP Scoreboard Simulator',
+      team: { name: '单人 VP' },
+      submissions: [
+        { problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 600000 },
+        { problem: 'A', accepted: false, pending: false, verdict: 'WA', contestTimeMs: 100000 },
+        { problem: 'A', accepted: false, pending: false, verdict: 'WA', contestTimeMs: 200000 },
+        { problem: 'A', accepted: false, pending: false, verdict: 'WA', contestTimeMs: 300000 }
+      ]
+    }
+  }
+]);
+check(
+  '通过但错多次的题目表现更差',
+  (wrongAttemptPenalty.snapshots[1].deltas.math ?? 0) <
+    (wrongAttemptPenalty.snapshots[0].deltas.math ?? 0),
+  JSON.stringify(wrongAttemptPenalty.snapshots.map((s) => s.deltas.math))
+);
+
+let parseError = '';
+try {
+  parseAbilityFile({ problems: [{ alias: 'A', difficulty: 1500, dimensions: ['unknown'] }] });
+} catch (error) {
+  parseError = error instanceof Error ? error.message : String(error);
+}
+check('拒绝未知维度', parseError.includes('未知维度'), parseError);
+
+check('所有维度都有值', ABILITY_DIMENSIONS.every((dimension) => typeof history.current[dimension.id] === 'number'));
+
+console.log(`\n===== 能力图逻辑：${pass} 通过 / ${fail} 失败 =====`);
+process.exit(fail ? 1 : 0);

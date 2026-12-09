@@ -13,6 +13,8 @@ import {
   summarizeImport
 } from '../../lib/vp';
 import type { VpScoreboard, VpSummary } from '../../lib/vp';
+import { parseAbilityFile, summarizeAbilityFile } from '../../lib/ability';
+import type { AbilityFileSummary } from '../../lib/ability';
 
 const configured = isSupabaseConfigured;
 const { isOwner } = useAuth();
@@ -38,6 +40,7 @@ interface VpRecord {
   notes: string;
   raw_srk?: unknown;
   raw_session?: unknown;
+  problem_meta?: unknown;
   created_at: string;
   updated_at: string;
 }
@@ -78,11 +81,16 @@ const savingRecord = ref(false);
 const draft = ref<RecordDraft>(emptyDraft());
 const srkRaw = ref<unknown | null>(null);
 const sessionRaw = ref<unknown | null>(null);
+const abilityRaw = ref<unknown | null>(null);
 const srkName = ref('');
 const sessionName = ref('');
+const abilityName = ref('');
 const importPreview = ref<VpSummary | null>(null);
+const abilityPreview = ref<AbilityFileSummary | null>(null);
+const abilityError = ref('');
+const existingAbility = ref(false);
 const readingFile = ref(false);
-const dragTarget = ref<'' | 'srk' | 'session'>('');
+const dragTarget = ref<'' | 'srk' | 'session' | 'ability'>('');
 
 const medalDraft = ref({ gold: '', silver: '', bronze: '' });
 const savingMedal = ref(false);
@@ -122,6 +130,9 @@ function errorText(error: unknown): string {
       : typeof error === 'object' && error !== null && 'message' in error
         ? String((error as { message: unknown }).message)
         : String(error);
+  if (/problem_meta|PGRST204/i.test(message)) {
+    return '数据库还缺少 problem_meta 列：请先在 Supabase SQL Editor 执行 supabase/migrations/20261209_vp_ability_meta.sql';
+  }
   if (/row-level security|permission denied|42501|new row violates/i.test(message)) {
     return '没有权限：请确认已用站主账号登录';
   }
@@ -334,15 +345,30 @@ function openImport() {
   draft.value = emptyDraft();
   srkRaw.value = null;
   sessionRaw.value = null;
+  abilityRaw.value = null;
   srkName.value = '';
   sessionName.value = '';
+  abilityName.value = '';
   importPreview.value = null;
+  abilityPreview.value = null;
+  abilityError.value = '';
+  existingAbility.value = false;
   recordError.value = '';
   recordModalOpen.value = true;
 }
 
 function openEdit(record: VpRecord) {
   editingId.value = record.id;
+  srkRaw.value = null;
+  sessionRaw.value = null;
+  abilityRaw.value = null;
+  srkName.value = '';
+  sessionName.value = '';
+  abilityName.value = '';
+  importPreview.value = null;
+  abilityPreview.value = null;
+  abilityError.value = '';
+  existingAbility.value = Boolean(record.problem_meta);
   draft.value = {
     contestName: record.contest_name,
     contestType: record.contest_type,
@@ -384,10 +410,22 @@ function readJsonFile(file: File): Promise<unknown> {
   });
 }
 
-function detectVpFile(raw: unknown): 'srk' | 'session' | '' {
+function detectVpFile(raw: unknown): 'srk' | 'session' | 'ability' | '' {
   if (typeof raw !== 'object' || raw === null) return '';
   const object = raw as Record<string, unknown>;
   if (Array.isArray(object.rows) && Array.isArray(object.problems)) return 'srk';
+  if (Array.isArray(object.problems) && !Array.isArray(object.rows)) {
+    const problems = object.problems as unknown[];
+    if (
+      object.difficultyScale ||
+      problems.some((problem) => {
+        const item = typeof problem === 'object' && problem !== null ? (problem as Record<string, unknown>) : {};
+        return item.difficulty != null && item.dimensions != null;
+      })
+    ) {
+      return 'ability';
+    }
+  }
   if (
     object.team ||
     Array.isArray(object.submissions) ||
@@ -398,6 +436,24 @@ function detectVpFile(raw: unknown): 'srk' | 'session' | '' {
   }
   return '';
 }
+
+const abilityCoverage = computed(() => {
+  if (!abilityRaw.value) return '';
+  try {
+    const ability = parseAbilityFile(abilityRaw.value);
+    if (!srkRaw.value) return '';
+    const parsed = parseSrk(srkRaw.value);
+    const srkAliases = new Set(parsed.problems.map((problem) => problem.alias));
+    const metaAliases = new Set(ability.problems.map((problem) => problem.alias));
+    const missing = [...srkAliases].filter((alias) => !metaAliases.has(alias));
+    const extra = [...metaAliases].filter((alias) => !srkAliases.has(alias));
+    return `${ability.problems.length} 题${
+      missing.length ? `；缺少 ${missing.join('、')}` : ''
+    }${extra.length ? `；多出 ${extra.join('、')}` : ''}`;
+  } catch {
+    return '';
+  }
+});
 
 function applyImportSummary() {
   if (!srkRaw.value) return;
@@ -445,11 +501,23 @@ async function processFiles(files: File[]) {
         sessionRaw.value = raw;
         sessionName.value = file.name;
         changed = true;
+      } else if (kind === 'ability') {
+        const ability = parseAbilityFile(raw);
+        abilityRaw.value = raw;
+        abilityName.value = file.name;
+        abilityPreview.value = summarizeAbilityFile(ability);
+        abilityError.value = '';
+        changed = true;
       } else {
-        recordError.value = `无法识别 ${file.name}：需要 .srk.json 或 .vp-session.json`;
+        recordError.value = `无法识别 ${file.name}：需要 .srk.json、.vp-session.json 或 .vp-ability.json`;
       }
     } catch (error) {
-      recordError.value = errorText(error);
+      const message = errorText(error);
+      if (file.name.toLowerCase().includes('ability')) {
+        abilityError.value = message;
+      } else {
+        recordError.value = message;
+      }
     }
   }
   if (changed && srkRaw.value) applyImportSummary();
@@ -469,7 +537,7 @@ function onDropFiles(event: DragEvent) {
   void processFiles(files);
 }
 
-function onDragOver(target: 'srk' | 'session') {
+function onDragOver(target: 'srk' | 'session' | 'ability') {
   dragTarget.value = target;
 }
 
@@ -528,7 +596,9 @@ async function saveRecord() {
       notes: draft.value.notes
     };
     if (editingId.value) {
-      const { error } = await supabase.from('vp_records').update(payload).eq('id', editingId.value);
+      const updatePayload =
+        abilityRaw.value !== null ? { ...payload, problem_meta: abilityRaw.value } : payload;
+      const { error } = await supabase.from('vp_records').update(updatePayload).eq('id', editingId.value);
       if (error) throw error;
       recordModalOpen.value = false;
       await loadRecords();
@@ -540,7 +610,8 @@ async function saveRecord() {
         .insert({
           ...payload,
           raw_srk: srkRaw.value ?? { type: 'manual' },
-          raw_session: sessionRaw.value ?? null
+          raw_session: sessionRaw.value ?? null,
+          problem_meta: abilityRaw.value ?? null
         })
         .select('id')
         .single();
@@ -709,6 +780,7 @@ function cardClass(record: VpRecord): string[] {
         <div class="ws-toolbar">
           <p class="ws-summary">{{ records.length }} 条 VP 记录</p>
           <div class="ws-toolbar-right">
+            <a class="btn btn--sm" :href="withBase('/vp/ability/')">能力图 →</a>
             <span v-if="!isOwner" class="ws-guest-hint">游客模式 · 登录后可创建/删除记录</span>
             <button v-else class="btn btn--primary btn--sm" type="button" @click="openImport">+ 导入 / 新建记录</button>
           </div>
@@ -916,7 +988,7 @@ function cardClass(record: VpRecord): string[] {
         <form @submit.prevent="saveRecord">
           <div class="ws-modal-body">
             <template v-if="!editingId">
-              <div class="vp-import-files">
+              <div class="vp-import-files vp-import-files--three">
                 <label
                   class="vp-file-box"
                   :class="{ 'is-dragging': dragTarget === 'srk' }"
@@ -941,6 +1013,18 @@ function cardClass(record: VpRecord): string[] {
                   <input type="file" accept=".json,application/json" :disabled="readingFile" @change="onFileInput" />
                   <em>{{ sessionName || '点击选择，或把 .vp-session.json 拖到这里' }}</em>
                 </label>
+                <label
+                  class="vp-file-box"
+                  :class="{ 'is-dragging': dragTarget === 'ability' }"
+                  @dragenter.prevent="onDragOver('ability')"
+                  @dragover.prevent="onDragOver('ability')"
+                  @dragleave.prevent="dragTarget = ''"
+                  @drop.prevent.stop="onDropFiles"
+                >
+                  <span class="vp-file-box__label">③ .vp-ability.json（可选，用于能力图）</span>
+                  <input type="file" accept=".json,application/json" :disabled="readingFile" @change="onFileInput" />
+                  <em>{{ abilityName || '点击选择，或把能力元数据拖到这里' }}</em>
+                </label>
               </div>
               <p v-if="importPreview" class="vp-import-preview">
                 已读取：{{ importPreview.contestName }} · {{ importPreview.totalProblems }} 题 · {{ importPreview.totalTeams }} 支队伍
@@ -951,8 +1035,30 @@ function cardClass(record: VpRecord): string[] {
               <p v-else-if="sessionRaw && !srkRaw" class="ws-hint">
                 已读取 .vp-session.json，继续选择或拖入 .srk.json 后会自动计算排名与奖牌线。
               </p>
-              <p v-else class="ws-hint">不导入文件也可以，直接手动填写下面信息即可创建记录；两个文件可以任意顺序拖入。</p>
+              <p v-else class="ws-hint">不导入文件也可以，直接手动填写下面信息即可创建记录；三个文件可以任意顺序拖入。</p>
             </template>
+            <div v-if="editingId" class="vp-import-files vp-import-files--single">
+              <label
+                class="vp-file-box"
+                :class="{ 'is-dragging': dragTarget === 'ability' }"
+                @dragenter.prevent="onDragOver('ability')"
+                @dragover.prevent="onDragOver('ability')"
+                @dragleave.prevent="dragTarget = ''"
+                @drop.prevent.stop="onDropFiles"
+              >
+                <span class="vp-file-box__label">能力元数据 .vp-ability.json（可选，添加或替换）</span>
+                <input type="file" accept=".json,application/json" :disabled="readingFile" @change="onFileInput" />
+                <em>{{ abilityName || (existingAbility ? '已有能力元数据；拖入新文件可覆盖' : '点击选择，或把 .vp-ability.json 拖到这里') }}</em>
+              </label>
+            </div>
+            <p v-if="abilityError" class="ws-error">{{ abilityError }}</p>
+            <p v-else-if="abilityPreview" class="vp-import-preview">
+              已读取能力元数据：{{ abilityPreview.problemCount }} 题 · {{ abilityPreview.dimensionCount }} 个维度
+              <template v-if="abilityCoverage"> · {{ abilityCoverage }}</template>
+            </p>
+            <p v-else-if="editingId && existingAbility" class="ws-hint">
+              这条记录已有能力元数据；不重新导入则保持不变。
+            </p>
 
             <div class="ws-field-row">
               <div class="ws-field">

@@ -349,6 +349,7 @@ create table if not exists public.vp_records (
   notes text not null default '',
   raw_srk jsonb not null,
   raw_session jsonb,
+  problem_meta jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

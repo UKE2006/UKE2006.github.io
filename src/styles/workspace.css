@@ -3542,3 +3542,361 @@ html[data-theme='dark'] .vp-card.top-3 {
 .vp-summary {
   grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
 }
+
+/* VP 能力图 */
+.ws-subtitle {
+  max-width: 760px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.ability-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.ability-empty {
+  margin-top: 6px;
+}
+
+.ability-summary {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1.4fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ability-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.ability-summary span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ability-summary strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ability-summary small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.ability-summary__main {
+  border-color: var(--accent) !important;
+  background: var(--accent-weak) !important;
+}
+
+.ability-summary__main strong {
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.ability-summary em,
+.ability-dimension em,
+.ability-history em {
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.ability-summary em.is-up,
+.ability-dimension em.is-up,
+.ability-history em.is-up {
+  color: #0f8a5f;
+}
+
+.ability-summary em.is-down,
+.ability-dimension em.is-down,
+.ability-history em.is-down {
+  color: var(--danger, #e5484d);
+}
+
+.ability-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.ability-card {
+  min-width: 0;
+  margin-bottom: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.ability-overview > .ability-card {
+  margin-bottom: 0;
+}
+
+.ability-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.ability-card__head h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.ability-card__head > span {
+  color: var(--muted);
+  font-size: 10.5px;
+  text-align: right;
+}
+
+.ability-radar {
+  display: block;
+  width: 100%;
+  max-height: 430px;
+  margin: 0 auto;
+}
+
+.ability-radar__grid {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.ability-radar__axis {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.ability-radar__area {
+  fill: var(--accent);
+  fill-opacity: 0.16;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.ability-radar__dot {
+  fill: var(--accent);
+}
+
+.ability-radar__label {
+  fill: var(--muted);
+  font-size: 10.5px;
+}
+
+.ability-trend {
+  width: 100%;
+}
+
+.ability-trend svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ability-trend__grid line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.ability-trend__labels text {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.ability-trend__line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.ability-trend__point {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.ability-trend__select {
+  width: auto;
+  min-width: 92px;
+  height: 32px;
+  padding: 4px 26px 4px 9px;
+  font-size: 11.5px;
+}
+
+.ability-chart-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ability-chart-note strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.ability-dimensions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+
+.ability-dimension {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.ability-dimension span {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.ability-dimension strong {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.ability-history {
+  display: flex;
+  flex-direction: column;
+}
+
+.ability-history__row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) 42px 58px 52px;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: 12px;
+}
+
+.ability-history__row:last-child {
+  border-bottom: 0;
+}
+
+.ability-history__date {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.ability-history__name {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ability-history__solved {
+  color: var(--muted);
+  text-align: right;
+}
+
+.ability-history__row strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ability-history__row em {
+  text-align: right;
+}
+
+.ability-formula {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.ability-formula code {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+[data-theme='dark'] .ability-summary em.is-up,
+[data-theme='dark'] .ability-dimension em.is-up,
+[data-theme='dark'] .ability-history em.is-up {
+  color: #5ad19a;
+}
+
+@media (max-width: 900px) {
+  .ability-overview {
+    grid-template-columns: 1fr;
+  }
+  .ability-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ability-summary__main {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .ability-page-head {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ability-card {
+    padding: 14px;
+  }
+  .ability-card__head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ability-card__head > span {
+    text-align: left;
+  }
+  .ability-history__row {
+    grid-template-columns: 68px minmax(0, 1fr) 48px 44px;
+  }
+  .ability-history__solved {
+    display: none;
+  }
+}
+.vp-import-files--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.vp-import-files--single {
+  grid-template-columns: minmax(0, 1fr);
+}

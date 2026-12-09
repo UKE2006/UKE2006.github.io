@@ -6,6 +6,8 @@ import {
   ABILITY_DIMENSIONS,
   ABILITY_INITIAL_RATING,
   ABILITY_K,
+  ABILITY_OVERALL_K,
+  ABILITY_OVERALL_MAX_SWING,
   FAILED_WEIGHT,
   MAX_WRONG_ATTEMPT_PENALTY,
   SOLVED_WEIGHT,
@@ -185,7 +187,7 @@ function handleRadarMove(event: MouseEvent) {
 
 const selectedDimension = ref<'overall' | AbilityDimensionId>('overall');
 const trendOptions = [
-  { id: 'overall' as const, label: '总体' },
+  { id: 'overall' as const, label: '总 Rating' },
   ...dimensions.map((dimension) => ({ id: dimension.id, label: dimension.label }))
 ];
 
@@ -277,6 +279,7 @@ const trendHover = ref<{
   date: string;
   name: string;
   value: number;
+  performance: number;
   delta: number;
 } | null>(null);
 
@@ -314,6 +317,7 @@ function handleTrendMove(event: MouseEvent) {
     date: nearest.date,
     name: nearest.name,
     value: nearest.value,
+    performance: snapshot.performance,
     delta
   };
 }
@@ -324,6 +328,10 @@ watch(selectedDimension, () => {
 
 function formatRating(value: number): string {
   return value.toFixed(1);
+}
+
+function formatPerformance(value: number): string {
+  return String(Math.round(value));
 }
 
 function ratingClass(value: number): string {
@@ -387,7 +395,7 @@ onMounted(loadAbility);
       <template v-else>
         <div class="ability-summary">
           <div class="ability-summary__main">
-            <span>总体能力</span>
+            <span>总 Rating</span>
             <strong :class="ratingClass(history.currentOverall)">{{ formatRating(history.currentOverall) }}</strong>
             <em :class="overallDelta >= 0 ? 'is-up' : 'is-down'">
               {{ formatDelta(overallDelta) }}
@@ -401,6 +409,11 @@ onMounted(loadAbility);
             <span>最近一场</span>
             <strong>{{ latestSnapshot?.contestName ?? '—' }}</strong>
             <small>{{ latestSnapshot?.date ?? '' }}</small>
+          </div>
+          <div class="ability-summary__item">
+            <span>最近表现分</span>
+            <strong :class="ratingClass(latestSnapshot?.performance ?? 0)">{{ latestSnapshot ? formatPerformance(latestSnapshot.performance) : '—' }}</strong>
+            <small>用于更新总 Rating</small>
           </div>
         </div>
 
@@ -490,11 +503,11 @@ onMounted(loadAbility);
                     <strong :class="ratingClass(trendHover.value)">{{ formatRating(trendHover.value) }}</strong>
                     <em :class="trendHover.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(trendHover.delta) }}</em>
                   </div>
-                  <small>{{ trendHover.name }}</small>
+                  <small>{{ trendHover.name }} · 表现 {{ formatPerformance(trendHover.performance) }}</small>
                 </div>
               </div>
               <p class="ability-chart-note">
-                {{ selectedDimension === 'overall' ? '总体' : dimensionLabel(selectedDimension) }}当前
+                {{ selectedDimension === 'overall' ? '总 Rating' : dimensionLabel(selectedDimension) }}当前
                 <strong :class="ratingClass(selectedDimension === 'overall' ? history.currentOverall : history.current[selectedDimension])">{{ formatRating(selectedDimension === 'overall' ? history.currentOverall : history.current[selectedDimension]) }}</strong>
               </p>
             </div>
@@ -528,6 +541,7 @@ onMounted(loadAbility);
             >
               <span class="ability-history__date">{{ snapshot.date }}</span>
               <span class="ability-history__name">{{ snapshot.contestName }}</span>
+              <span class="ability-history__performance">表现 {{ formatPerformance(snapshot.performance) }}</span>
               <span class="ability-history__solved">{{ snapshot.solved }} 题</span>
               <strong :class="ratingClass(snapshot.overall)">{{ formatRating(snapshot.overall) }}</strong>
               <em :class="snapshot.overallDelta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(snapshot.overallDelta) }}</em>
@@ -536,7 +550,8 @@ onMounted(loadAbility);
         </section>
 
         <p class="ability-formula">
-          自建评分模型（不是官方 XCPC Rating）：每维初始 {{ ABILITY_INITIAL_RATING }} 分，K={{ ABILITY_K }}；
+          自建评分模型（不是官方 XCPC Rating）：总 Rating 由每场表现分单独更新（K={{ ABILITY_OVERALL_K }}，
+          单场最多 ±{{ ABILITY_OVERALL_MAX_SWING }}）；13 维雷达每维初始 {{ ABILITY_INITIAL_RATING }} 分、K={{ ABILITY_K }}。
           已通过题权重 {{ SOLVED_WEIGHT }}，尝试未过权重 {{ FAILED_WEIGHT }}，未提交权重 {{ UNATTEMPTED_WEIGHT }}；
           通过题的每次错误最多扣 {{ MAX_WRONG_ATTEMPT_PENALTY * 100 }}% 表现分。只有成功解析
           <code>.vp-ability.json</code> 的比赛参与计算。

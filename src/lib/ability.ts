@@ -36,6 +36,8 @@ const DIMENSION_IDS = new Set<string>(ABILITY_DIMENSIONS.map((dimension) => dime
 export const ABILITY_INITIAL_RATING = 1500;
 export const ABILITY_K = 120;
 export const ABILITY_MAX_SWING = 160;
+export const ABILITY_OVERALL_K = 40;
+export const ABILITY_OVERALL_MAX_SWING = 120;
 export const ABILITY_MIN = 400;
 export const ABILITY_MAX = 4500;
 
@@ -85,7 +87,10 @@ export interface AbilitySnapshot {
   contestName: string;
   date: string;
   dimensions: Record<AbilityDimensionId, number>;
+  /** 独立总 Rating：由本场表现分更新，不再取 13 维平均 */
   overall: number;
+  /** 本场表现分（rating 刻度），由全部题目难度 + 实际结果反推 */
+  performance: number;
   deltas: Partial<Record<AbilityDimensionId, number>>;
   solved: number;
   attempted: number;
@@ -257,9 +262,67 @@ function round(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+function outcomeFor(cell: { solved: boolean; tries: number } | undefined): {
+  actual: number;
+  weight: number;
+} {
+  if (!cell) return { actual: 0, weight: UNATTEMPTED_WEIGHT };
+  if (cell.solved) {
+    const failures = Math.max(0, cell.tries - 1);
+    return {
+      actual: Math.max(0.6, 1 - Math.min(MAX_WRONG_ATTEMPT_PENALTY, failures * WRONG_ATTEMPT_PENALTY)),
+      weight: SOLVED_WEIGHT
+    };
+  }
+  return { actual: 0, weight: FAILED_WEIGHT };
+}
+
+/**
+ * 本场表现分：把全部题目（所有维度只算一次）按结果加权，
+ * 反推一个 rating 刻度，使得在该分下对这些难度的期望得分刚好等于实际得分。
+ */
+function computePerformanceRating(
+  meta: AbilityFile,
+  stats: ReturnType<typeof computeSessionStats>
+): number {
+  const samples: { difficulty: number; weight: number; actual: number }[] = [];
+  let weightSum = 0;
+  let actualSum = 0;
+
+  for (const problem of meta.problems) {
+    const cell = stats.cellsByAlias.get(problem.alias);
+    const outcome = outcomeFor(cell);
+    samples.push({ difficulty: problem.difficulty, ...outcome });
+    weightSum += outcome.weight;
+    actualSum += outcome.weight * outcome.actual;
+  }
+  if (weightSum <= 0) return ABILITY_INITIAL_RATING;
+
+  const achieved = actualSum / weightSum;
+  const expectedAt = (rating: number) =>
+    samples.reduce(
+      (sum, sample) =>
+        sum + sample.weight / (1 + Math.pow(10, (sample.difficulty - rating) / 400)),
+      0
+    ) / weightSum;
+
+  if (achieved <= expectedAt(ABILITY_MIN)) return ABILITY_MIN;
+  if (achieved >= expectedAt(ABILITY_MAX)) return ABILITY_MAX;
+
+  let low = ABILITY_MIN;
+  let high = ABILITY_MAX;
+  for (let iteration = 0; iteration < 60; iteration += 1) {
+    const middle = (low + high) / 2;
+    if (expectedAt(middle) < achieved) low = middle;
+    else high = middle;
+  }
+  return (low + high) / 2;
+}
+
 /** 按时间顺序重放带能力元数据的比赛，得到每场快照和当前能力 */
 export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHistory {
   const current = emptyDimensions();
+  let overallRating = ABILITY_INITIAL_RATING;
   const snapshots: AbilitySnapshot[] = [];
   const sorted = [...records].sort((a, b) => {
     const dateA = a.vpAt || a.createdAt;
@@ -287,20 +350,8 @@ export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHi
       for (const problem of meta.problems) {
         if (!problem.dimensions.includes(dimension.id)) continue;
         const cell = stats.cellsByAlias.get(problem.alias);
-        let actual = 0;
-        let weight = UNATTEMPTED_WEIGHT;
-
-        if (cell) {
-          hasAttempt = true;
-          if (cell.solved) {
-            const failures = Math.max(0, cell.tries - 1);
-            actual = Math.max(0.6, 1 - Math.min(MAX_WRONG_ATTEMPT_PENALTY, failures * WRONG_ATTEMPT_PENALTY));
-            weight = SOLVED_WEIGHT;
-          } else {
-            actual = 0;
-            weight = FAILED_WEIGHT;
-          }
-        }
+        const { actual, weight } = outcomeFor(cell);
+        if (cell) hasAttempt = true;
 
         const expected =
           1 / (1 + Math.pow(10, (problem.difficulty - current[dimension.id]) / 400));
@@ -318,10 +369,19 @@ export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHi
 
     if (!hasAttempt) continue;
 
-    const overall = round(
-      ABILITY_DIMENSIONS.reduce((sum, dimension) => sum + next[dimension.id], 0) /
-        ABILITY_DIMENSIONS.length
+    const performance = round(computePerformanceRating(meta, stats));
+    const overallDelta = Math.max(
+      -ABILITY_OVERALL_MAX_SWING,
+      Math.min(
+        ABILITY_OVERALL_MAX_SWING,
+        (ABILITY_OVERALL_K * (performance - overallRating)) / 400
+      )
     );
+    overallRating = Math.max(
+      ABILITY_MIN,
+      Math.min(ABILITY_MAX, overallRating + overallDelta)
+    );
+
     for (const dimension of ABILITY_DIMENSIONS) {
       current[dimension.id] = next[dimension.id];
     }
@@ -330,7 +390,8 @@ export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHi
       contestName: record.contestName,
       date: formatAbilityDate(record.vpAt || record.createdAt),
       dimensions: { ...next },
-      overall,
+      overall: round(overallRating),
+      performance,
       deltas,
       solved: stats.solved,
       attempted: stats.cellsByAlias.size

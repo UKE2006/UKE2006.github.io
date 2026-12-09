@@ -6,6 +6,7 @@
 import {
   ABILITY_INITIAL_RATING,
   ABILITY_DIMENSIONS,
+  ABILITY_OVERALL_K,
   abilityRatingTier,
   computeAbilityHistory,
   formatAbilityDate,
@@ -218,6 +219,49 @@ check(
     abilityRatingTier(1199) === 'gray',
   JSON.stringify([3000, 2400, 2100, 1900, 1600, 1400, 1200, 1199].map(abilityRatingTier))
 );
+
+// 总 Rating 独立按表现分更新，不取维度平均
+const firstSnapshot = history.snapshots[0];
+const dimensionAverage =
+  ABILITY_DIMENSIONS.reduce((sum, dimension) => sum + firstSnapshot.dimensions[dimension.id], 0) /
+  ABILITY_DIMENSIONS.length;
+check('每场生成表现分', typeof firstSnapshot.performance === 'number' && firstSnapshot.performance > 0, String(firstSnapshot.performance));
+check(
+  '总 Rating 不取 13 维平均',
+  Math.abs(firstSnapshot.overall - dimensionAverage) > 0.01,
+  JSON.stringify({ overall: firstSnapshot.overall, dimensionAverage })
+);
+check(
+  '总 Rating 按表现分和 K 更新',
+  Math.abs(
+    firstSnapshot.overall -
+      (ABILITY_INITIAL_RATING + (ABILITY_OVERALL_K * (firstSnapshot.performance - ABILITY_INITIAL_RATING)) / 400)
+  ) < 0.2,
+  JSON.stringify({ overall: firstSnapshot.overall, performance: firstSnapshot.performance })
+);
+
+// 同样题目，全过 vs 全失败：表现分必须更高
+function oneContestHistory(problems, submissions) {
+  return computeAbilityHistory([
+    {
+      recordId: 'perf',
+      contestName: '表现分测试',
+      contestDate: '2025-01-01',
+      createdAt: '2026-03-10T00:00:00Z',
+      meta: { version: 1, difficultyScale: 'cf-800-3500', problems },
+      session: { app: 'VP Scoreboard Simulator', team: { name: '我' }, submissions }
+    }
+  ]);
+}
+const solvedPerformance = oneContestHistory(
+  [{ alias: 'A', title: 'A', difficulty: 1500, dimensions: ['math'] }],
+  [{ problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 600000 }]
+).snapshots[0].performance;
+const failedPerformance = oneContestHistory(
+  [{ alias: 'A', title: 'A', difficulty: 1500, dimensions: ['math'] }],
+  [{ problem: 'A', accepted: false, pending: false, verdict: 'WA', contestTimeMs: 600000 }]
+).snapshots[0].performance;
+check('通过题目的表现分高于未通过', solvedPerformance > failedPerformance, JSON.stringify({ solvedPerformance, failedPerformance }));
 
 console.log(`\n===== 能力图逻辑：${pass} 通过 / ${fail} 失败 =====`);
 process.exit(fail ? 1 : 0);

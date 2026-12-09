@@ -14,7 +14,7 @@ import {
   summarizeImport
 } from '../../lib/vp';
 import type { VpScoreboard, VpSummary } from '../../lib/vp';
-import { parseAbilityFile, summarizeAbilityFile, dimensionLabel, abilityRatingClass, computeRecordPerformance } from '../../lib/ability';
+import { parseAbilityFile, summarizeAbilityFile, dimensionLabel, abilityRatingClass, computeRecordPerformance, formatAbilityDate, vpTimestampOf } from '../../lib/ability';
 import type { AbilityFileSummary } from '../../lib/ability';
 
 const configured = isSupabaseConfigured;
@@ -332,13 +332,16 @@ async function loadRecords() {
   loading.value = true;
   loadError.value = '';
   try {
-    const { data, error } = await getSupabase()
-      .from('vp_records')
-      .select(LIST_FIELDS)
-      .order('contest_date', { ascending: false, nullsFirst: false })
-      .order('created_at', { ascending: false });
+    const { data, error } = await getSupabase().from('vp_records').select(LIST_FIELDS);
     if (error) throw error;
-    records.value = (data ?? []) as VpRecord[];
+    const rows = (data ?? []) as VpRecord[];
+    rows.sort((a, b) => {
+      const vpA = vpTimeOf(a);
+      const vpB = vpTimeOf(b);
+      if (vpA !== vpB) return vpB.localeCompare(vpA);
+      return b.created_at.localeCompare(a.created_at);
+    });
+    records.value = rows;
   } catch (error) {
     loadError.value = errorText(error);
   } finally {
@@ -757,6 +760,15 @@ function formatDate(value: string | null): string {
   return `${year}年${month}月${day}日`;
 }
 
+/** VP 实际时间（优先 session.firstStartedAt / exportedAt），不是 srk 的比赛日期 */
+function vpTimeOf(record: VpRecord): string {
+  return vpTimestampOf(record.raw_session, record.created_at);
+}
+
+function formatVpDate(record: VpRecord): string {
+  return formatDate(formatAbilityDate(vpTimeOf(record)));
+}
+
 function cellText(timeSeconds: number | null): string {
   if (timeSeconds == null) return '';
   return String(Math.floor(timeSeconds / 60));
@@ -867,7 +879,8 @@ function cardClass(record: VpRecord): string[] {
           <article v-for="record in records" :key="record.id" :class="cardClass(record)">
             <div class="vp-card-head">
               <span class="vp-type" :class="typeClass(record.contest_type)">{{ record.contest_type }}</span>
-              <span v-if="record.contest_date" class="vp-date">{{ formatDate(record.contest_date) }}</span>
+              <span v-if="record.contest_date" class="vp-date">比赛 {{ formatDate(record.contest_date) }}</span>
+              <span class="vp-date vp-date--vp">VP {{ formatVpDate(record) }}</span>
               <span class="vp-card-open">查看榜单 →</span>
             </div>
             <button class="vp-card-title" type="button" @click="openRecord(record.id)">{{ record.contest_name }}</button>
@@ -922,7 +935,8 @@ function cardClass(record: VpRecord): string[] {
               <span class="vp-type" :class="typeClass(detailRecord.contest_type)">{{ detailRecord.contest_type }}</span>
               <h2>{{ detailRecord.contest_name }}</h2>
               <p class="vp-detail-meta">
-                <span v-if="detailRecord.contest_date">{{ formatDate(detailRecord.contest_date) }}</span>
+                <span v-if="detailRecord.contest_date">比赛 {{ formatDate(detailRecord.contest_date) }}</span>
+                <span class="vp-detail-vp-time">VP {{ formatVpDate(detailRecord) }}</span>
                 <span v-if="displayTeamName">{{ displayTeamName }}<template v-if="displayTeamOrg"> · {{ displayTeamOrg }}</template></span>
                 <a v-if="detailRecord.contest_url" :href="detailRecord.contest_url" target="_blank" rel="noopener noreferrer">比赛链接 ↗</a>
               </p>

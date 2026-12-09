@@ -4404,3 +4404,9 @@ html[data-theme='dark'] .vp-card.top-3 {
   gap: 14px;
   flex-wrap: wrap;
 }
+
+/* VP 实际时间标记 */
+.vp-date--vp,
+.vp-detail-vp-time {
+  color: var(--accent-text);
+}

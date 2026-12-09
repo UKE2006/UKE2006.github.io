@@ -4163,3 +4163,106 @@ html[data-theme='dark'] .vp-card.top-3 {
     grid-template-columns: 1fr;
   }
 }
+
+/* 能力趋势图悬停提示 */
+.ability-trend-wrap {
+  position: relative;
+}
+
+.ability-trend__tooltip {
+  position: absolute;
+  z-index: 2;
+  min-width: 132px;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 12px));
+}
+
+.ability-trend__tooltip-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.ability-trend__tooltip span {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.ability-trend__tooltip strong {
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ability-trend__tooltip em {
+  color: var(--muted);
+  font-size: 10px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.ability-trend__tooltip em.is-up {
+  color: #0f8a5f;
+}
+
+.ability-trend__tooltip em.is-down {
+  color: var(--danger, #e5484d);
+}
+
+.ability-trend__tooltip small {
+  display: block;
+  max-width: 220px;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .ability-trend__tooltip em.is-up {
+  color: #5ad19a;
+}
+
+/* VP 题目方块：通过绿色 / 尝试未过红色 / 未提交蓝色 */
+.vp-problem-meta__item {
+  border-left: 3px solid transparent;
+}
+
+.vp-problem-meta__item.is-solved {
+  border-left-color: #1f9d68;
+  background: #f0faf5;
+}
+
+.vp-problem-meta__item.is-failed {
+  border-left-color: #e5484d;
+  background: #fdf1f1;
+}
+
+.vp-problem-meta__item.is-untried {
+  border-left-color: #4f6ef7;
+  background: #f1f4ff;
+}
+
+[data-theme='dark'] .vp-problem-meta__item.is-solved {
+  border-left-color: #4ade80;
+  background: #12241c;
+}
+
+[data-theme='dark'] .vp-problem-meta__item.is-failed {
+  border-left-color: #f87171;
+  background: #2a1618;
+}
+
+[data-theme='dark'] .vp-problem-meta__item.is-untried {
+  border-left-color: #7c9aff;
+  background: #171d33;
+}

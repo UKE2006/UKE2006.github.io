@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { getSupabase, isSupabaseConfigured } from '../../lib/supabase';
 import { withBase } from '../../utils/url';
 import {
@@ -268,6 +268,57 @@ const snapshotRows = computed(() =>
   })
 );
 
+const trendHover = ref<{
+  x: number;
+  y: number;
+  date: string;
+  name: string;
+  value: number;
+  delta: number;
+} | null>(null);
+
+function clearTrendHover() {
+  trendHover.value = null;
+}
+
+function handleTrendMove(event: MouseEvent) {
+  const chart = trendChart.value;
+  if (!chart) return;
+  const svg = event.currentTarget as SVGSVGElement | null;
+  if (!svg) return;
+  const rect = svg.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const x = ((event.clientX - rect.left) / rect.width) * chart.width;
+  const nearest = chart.points.reduce((best, point) =>
+    Math.abs(point.x - x) < Math.abs(best.x - x) ? point : best
+  );
+  const index = chart.points.indexOf(nearest);
+  const snapshot = history.value.snapshots[index];
+  const previous = history.value.snapshots[index - 1];
+  if (!snapshot) return;
+
+  let delta = 0;
+  if (previous) {
+    delta =
+      selectedDimension.value === 'overall'
+        ? snapshot.overall - previous.overall
+        : snapshot.dimensions[selectedDimension.value] -
+          previous.dimensions[selectedDimension.value];
+  }
+  trendHover.value = {
+    x: nearest.x,
+    y: nearest.y,
+    date: nearest.date,
+    name: nearest.name,
+    value: nearest.value,
+    delta
+  };
+}
+
+watch(selectedDimension, () => {
+  trendHover.value = null;
+});
+
 function formatRating(value: number): string {
   return value.toFixed(1);
 }
@@ -350,7 +401,6 @@ onMounted(loadAbility);
           <section class="ability-card">
             <div class="ability-card__head">
               <h2>能力雷达</h2>
-              <span>13 维 · 当前值</span>
             </div>
             <div class="ability-radar-wrap" @mouseleave="hideRadarHover">
               <svg class="ability-radar" :viewBox="`0 0 ${RADAR.width} ${RADAR.height}`" role="img" aria-label="13 维 VP 能力雷达图" @mousemove="handleRadarMove">
@@ -407,21 +457,35 @@ onMounted(loadAbility);
               </select>
             </div>
             <div v-if="trendChart" class="ability-trend">
-              <svg :viewBox="`0 0 ${trendChart.width} ${trendChart.height}`" role="img" aria-label="能力趋势图">
-                <g class="ability-trend__grid">
-                  <line v-for="line in trendChart.grid" :key="`grid-${line.label}`" x1="48" x2="656" :y1="line.y" :y2="line.y" />
-                </g>
-                <g class="ability-trend__labels">
-                  <text v-for="line in trendChart.grid" :key="`ylab-${line.label}`" x="40" :y="line.y + 4" text-anchor="end">{{ line.label }}</text>
-                  <text v-for="label in trendChart.xLabels.filter((item) => item.show)" :key="`x-${label.label}`" :x="label.x" y="244" text-anchor="middle">{{ label.label }}</text>
-                </g>
-                <path class="ability-trend__line" :d="trendChart.path" />
-                <g v-for="point in trendChart.points" :key="`${point.x}-${point.y}`">
-                  <circle class="ability-trend__point" :cx="point.x" :cy="point.y" r="3.5">
-                    <title>{{ point.date }} · {{ point.name }} · {{ formatRating(point.value) }}</title>
-                  </circle>
-                </g>
-              </svg>
+              <div class="ability-trend-wrap" @mouseleave="clearTrendHover">
+                <svg :viewBox="`0 0 ${trendChart.width} ${trendChart.height}`" role="img" aria-label="能力趋势图" @mousemove="handleTrendMove">
+                  <g class="ability-trend__grid">
+                    <line v-for="line in trendChart.grid" :key="`grid-${line.label}`" x1="48" x2="656" :y1="line.y" :y2="line.y" />
+                  </g>
+                  <g class="ability-trend__labels">
+                    <text v-for="line in trendChart.grid" :key="`ylab-${line.label}`" x="40" :y="line.y + 4" text-anchor="end">{{ line.label }}</text>
+                    <text v-for="label in trendChart.xLabels.filter((item) => item.show)" :key="`x-${label.label}`" :x="label.x" y="244" text-anchor="middle">{{ label.label }}</text>
+                  </g>
+                  <path class="ability-trend__line" :d="trendChart.path" />
+                  <g v-for="point in trendChart.points" :key="`${point.x}-${point.y}`">
+                    <circle class="ability-trend__point" :cx="point.x" :cy="point.y" r="3.5">
+                      <title>{{ point.date }} · {{ point.name }} · {{ formatRating(point.value) }}</title>
+                    </circle>
+                  </g>
+                </svg>
+                <div
+                  v-if="trendHover"
+                  class="ability-trend__tooltip"
+                  :style="{ left: `${(trendHover.x / trendChart.width) * 100}%`, top: `${(trendHover.y / trendChart.height) * 100}%` }"
+                >
+                  <div class="ability-trend__tooltip-line">
+                    <span>{{ trendHover.date }}</span>
+                    <strong>{{ formatRating(trendHover.value) }}</strong>
+                    <em :class="trendHover.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(trendHover.delta) }}</em>
+                  </div>
+                  <small>{{ trendHover.name }}</small>
+                </div>
+              </div>
               <p class="ability-chart-note">
                 {{ selectedDimension === 'overall' ? '总体' : dimensionLabel(selectedDimension) }}当前
                 <strong>{{ formatRating(selectedDimension === 'overall' ? history.currentOverall : history.current[selectedDimension]) }}</strong>
@@ -433,7 +497,6 @@ onMounted(loadAbility);
         <section class="ability-card">
           <div class="ability-card__head">
             <h2>13 维能力</h2>
-            <span>越靠右越强 · 括号内为最近一场变化</span>
           </div>
           <div class="ability-dimensions">
             <div v-for="row in currentDimensionRows" :key="row.id" class="ability-dimension">
@@ -447,7 +510,6 @@ onMounted(loadAbility);
         <section class="ability-card">
           <div class="ability-card__head">
             <h2>能力变化记录</h2>
-            <span>仅列出带能力元数据的比赛</span>
           </div>
           <div class="ability-history">
             <a

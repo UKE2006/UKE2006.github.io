@@ -5,6 +5,7 @@ import { useAuth } from '../../composables/useAuth';
 import { withBase } from '../../utils/url';
 import {
   buildScoreboard,
+  computeSessionStats,
   defaultMedalLines,
   formatPenalty,
   medalLabel,
@@ -253,14 +254,44 @@ function infoFor(record: VpRecord): OfficialInfo {
 const detailAbilityProblems = computed(() => {
   const raw = detailRecord.value?.problem_meta;
   if (!raw) return [];
+  const cells = detailProblemCells.value;
   try {
-    return parseAbilityFile(raw).problems.map((problem) => ({
-      ...problem,
-      dimensionLabels: problem.dimensions.map((dimension) => dimensionLabel(dimension))
-    }));
+    return parseAbilityFile(raw).problems.map((problem) => {
+      const cell = cells.get(problem.alias);
+      const outcome = cell?.solved ? 'solved' : cell && cell.tries > 0 ? 'failed' : 'untried';
+      return {
+        ...problem,
+        dimensionLabels: problem.dimensions.map((dimension) => dimensionLabel(dimension)),
+        outcome
+      };
+    });
   } catch {
     return [];
   }
+});
+
+const detailProblemCells = computed(() => {
+  const record = detailRecord.value;
+  const cells = new Map<string, { solved: boolean; tries: number }>();
+  if (record?.raw_session) {
+    try {
+      const stats = computeSessionStats(record.raw_session);
+      for (const [alias, cell] of stats.cellsByAlias) {
+        cells.set(alias, { solved: cell.solved, tries: cell.tries });
+      }
+      return cells;
+    } catch {
+      // fall through to scoreboard cells
+    }
+  }
+  const board = board.value;
+  if (board?.ownRow) {
+    board.problems.forEach((problem, index) => {
+      const cell = board.ownRow?.cells[index];
+      if (cell) cells.set(problem.alias, { solved: cell.solved, tries: cell.tries });
+    });
+  }
+  return cells;
 });
 
 /* ------------------------------------------------------------------ */
@@ -900,7 +931,13 @@ function cardClass(record: VpRecord): string[] {
               <h3>题目难度与类型</h3>
             </div>
             <div class="vp-problem-meta__grid">
-              <div v-for="problem in detailAbilityProblems" :key="problem.alias" class="vp-problem-meta__item">
+              <div
+                v-for="problem in detailAbilityProblems"
+                :key="problem.alias"
+                class="vp-problem-meta__item"
+                :class="`is-${problem.outcome}`"
+                :title="problem.outcome === 'solved' ? '已通过' : problem.outcome === 'failed' ? '尝试但未通过' : '未提交'"
+              >
                 <span class="vp-problem-meta__alias">{{ problem.alias }}</span>
                 <strong class="vp-problem-meta__title" :title="problem.title">{{ problem.title }}</strong>
                 <span class="vp-problem-meta__tags">

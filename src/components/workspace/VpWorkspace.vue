@@ -875,15 +875,19 @@ function cardClass(record: VpRecord): string[] {
               {{ record.team_name }}<span v-if="record.team_org"> · {{ record.team_org }}</span>
             </p>
             <div class="vp-card-stats">
-              <span>总 <strong>#{{ infoFor(record).totalRank ?? '—' }}</strong> / {{ infoFor(record).totalTeams ?? '—' }}</span>
-              <span>
-                正式
-                <strong>{{ infoFor(record).officialRank ? `#${infoFor(record).officialRank}` : '—' }}</strong>
-                <template v-if="infoFor(record).officialTeams"> / {{ infoFor(record).officialTeams }}</template>
-              </span>
-              <span>表现 <strong :class="performanceClass(performanceFor(record))">{{ formatPerformance(performanceFor(record)) }}</strong></span>
-              <span><strong>{{ record.solved ?? '—' }}</strong> / {{ record.total_problems ?? '—' }} 题</span>
-              <span>罚时 <strong>{{ formatPenalty(record.penalty) }}</strong></span>
+              <div class="vp-card-stats__row">
+                <span>总 <strong>#{{ infoFor(record).totalRank ?? '—' }}</strong> / {{ infoFor(record).totalTeams ?? '—' }}</span>
+                <span>
+                  正式
+                  <strong>{{ infoFor(record).officialRank ? `#${infoFor(record).officialRank}` : '—' }}</strong>
+                  <template v-if="infoFor(record).officialTeams"> / {{ infoFor(record).officialTeams }}</template>
+                </span>
+                <span>表现 <strong :class="performanceClass(performanceFor(record))">{{ formatPerformance(performanceFor(record)) }}</strong></span>
+              </div>
+              <div class="vp-card-stats__row">
+                <span><strong>{{ record.solved ?? '—' }}</strong> / {{ record.total_problems ?? '—' }} 题</span>
+                <span>罚时 <strong>{{ formatPenalty(record.penalty) }}</strong></span>
+              </div>
             </div>
             <p v-if="record.notes" class="vp-card-notes">{{ record.notes }}</p>
             <div class="vp-card-foot">

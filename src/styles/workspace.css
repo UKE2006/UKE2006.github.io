@@ -4390,3 +4390,17 @@ html[data-theme='dark'] .vp-card.top-3 {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
+
+/* VP 卡片统计两行布局 */
+.vp-card-stats {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.vp-card-stats__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}

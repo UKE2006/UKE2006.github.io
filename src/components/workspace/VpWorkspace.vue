@@ -14,7 +14,7 @@ import {
   summarizeImport
 } from '../../lib/vp';
 import type { VpScoreboard, VpSummary } from '../../lib/vp';
-import { parseAbilityFile, summarizeAbilityFile, dimensionLabel } from '../../lib/ability';
+import { parseAbilityFile, summarizeAbilityFile, dimensionLabel, abilityRatingClass, computeRecordPerformance } from '../../lib/ability';
 import type { AbilityFileSummary } from '../../lib/ability';
 
 const configured = isSupabaseConfigured;
@@ -250,6 +250,32 @@ function infoFor(record: VpRecord): OfficialInfo {
     }
   );
 }
+
+const performanceInfo = computed<Record<string, number | null>>(() => {
+  const result: Record<string, number | null> = {};
+  for (const record of records.value) {
+    result[record.id] = computeRecordPerformance(record.problem_meta, record.raw_session);
+  }
+  return result;
+});
+
+function performanceFor(record: VpRecord): number | null {
+  return performanceInfo.value[record.id] ?? null;
+}
+
+function formatPerformance(value: number | null): string {
+  return value == null ? '—' : String(Math.round(value));
+}
+
+function performanceClass(value: number | null): string {
+  return value == null ? '' : abilityRatingClass(value);
+}
+
+const detailPerformance = computed(() =>
+  detailRecord.value
+    ? computeRecordPerformance(detailRecord.value.problem_meta, detailRecord.value.raw_session)
+    : null
+);
 
 const detailAbilityProblems = computed(() => {
   const raw = detailRecord.value?.problem_meta;
@@ -855,6 +881,7 @@ function cardClass(record: VpRecord): string[] {
                 <strong>{{ infoFor(record).officialRank ? `#${infoFor(record).officialRank}` : '—' }}</strong>
                 <template v-if="infoFor(record).officialTeams"> / {{ infoFor(record).officialTeams }}</template>
               </span>
+              <span>表现 <strong :class="performanceClass(performanceFor(record))">{{ formatPerformance(performanceFor(record)) }}</strong></span>
               <span><strong>{{ record.solved ?? '—' }}</strong> / {{ record.total_problems ?? '—' }} 题</span>
               <span>罚时 <strong>{{ formatPenalty(record.penalty) }}</strong></span>
             </div>
@@ -909,6 +936,10 @@ function cardClass(record: VpRecord): string[] {
                 {{ displayOfficialRank ? `#${displayOfficialRank}` : '—' }}
                 <small v-if="displayOfficialTeams">/ {{ displayOfficialTeams }}</small>
               </strong>
+            </div>
+            <div class="vp-summary-item">
+              <span>表现分</span>
+              <strong :class="performanceClass(detailPerformance)">{{ formatPerformance(detailPerformance) }}</strong>
             </div>
             <div class="vp-summary-item">
               <span>通过</span>

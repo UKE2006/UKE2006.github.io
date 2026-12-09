@@ -508,7 +508,8 @@ onMounted(loadAbility);
                     <strong :class="ratingClass(trendHover.value)">{{ formatRating(trendHover.value) }}</strong>
                     <em :class="trendHover.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(trendHover.delta) }}</em>
                   </div>
-                  <small>{{ trendHover.name }} · 表现 {{ formatPerformance(trendHover.performance) }}</small>
+                  <small>{{ trendHover.name }}</small>
+                  <small class="ability-trend__performance">表现 <strong :class="ratingClass(trendHover.performance)">{{ formatPerformance(trendHover.performance) }}</strong></small>
                 </div>
               </div>
               <p class="ability-chart-note">
@@ -546,7 +547,7 @@ onMounted(loadAbility);
             >
               <span class="ability-history__date">{{ snapshot.date }}</span>
               <span class="ability-history__name">{{ snapshot.contestName }}</span>
-              <span class="ability-history__performance">表现 {{ formatPerformance(snapshot.performance) }}</span>
+              <span class="ability-history__performance">表现 <strong :class="ratingClass(snapshot.performance)">{{ formatPerformance(snapshot.performance) }}</strong></span>
               <span class="ability-history__solved">{{ snapshot.solved }} 题</span>
               <strong :class="ratingClass(snapshot.overall)">{{ formatRating(snapshot.overall) }}</strong>
               <em :class="snapshot.overallDelta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(snapshot.overallDelta) }}</em>

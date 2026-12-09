@@ -4371,3 +4371,22 @@ html[data-theme='dark'] .vp-card.top-3 {
     display: none;
   }
 }
+
+/* 能力页表现分展示 */
+.ability-trend__performance {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.ability-trend__performance strong {
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ability-history__performance strong {
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}

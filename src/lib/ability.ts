@@ -182,6 +182,23 @@ export function abilityRatingTier(value: number): AbilityRatingTier {
   return 'gray';
 }
 
+export function abilityRatingClass(value: number): string {
+  return `rating-text is-cf-${abilityRatingTier(value)}`;
+}
+
+/** 单条 VP 记录的表现分；没有能力元数据/提交记录时返回 null */
+export function computeRecordPerformance(meta: unknown, session: unknown): number | null {
+  if (meta == null || session == null) return null;
+  try {
+    const file = parseAbilityFile(meta);
+    const stats = computeSessionStats(session);
+    if (stats.cellsByAlias.size === 0) return null;
+    return round(computePerformanceRating(file, stats));
+  } catch {
+    return null;
+  }
+}
+
 /** 解析并校验 .vp-ability.json 文件；失败时给出可读错误 */
 export function parseAbilityFile(raw: unknown): AbilityFile {
   if (typeof raw !== 'object' || raw === null) {

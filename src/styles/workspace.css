@@ -3900,3 +3900,192 @@ html[data-theme='dark'] .vp-card.top-3 {
 .vp-import-files--single {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* 能力雷达交互提示 */
+.ability-radar-wrap {
+  position: relative;
+}
+
+.ability-radar__axis,
+.ability-radar__label,
+.ability-radar__hit {
+  cursor: help;
+}
+
+.ability-radar__hit {
+  fill: transparent;
+}
+
+.ability-radar__axis {
+  pointer-events: stroke;
+}
+
+.ability-radar__tooltip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 10px));
+}
+
+.ability-radar__tooltip span {
+  color: var(--muted);
+}
+
+.ability-radar__tooltip strong {
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ability-radar__tooltip em {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.ability-radar__tooltip em.is-up {
+  color: #0f8a5f;
+}
+
+.ability-radar__tooltip em.is-down {
+  color: var(--danger, #e5484d);
+}
+
+[data-theme='dark'] .ability-radar__tooltip em.is-up {
+  color: #5ad19a;
+}
+
+.ability-history__row {
+  padding: 8px 6px;
+  margin: 0 -6px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+
+.ability-history__row:hover {
+  background: var(--surface-2);
+}
+
+/* VP 详情：题目难度与类型 */
+.vp-problem-meta {
+  margin: 16px 0 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.vp-problem-meta__head {
+  margin-bottom: 12px;
+}
+
+.vp-problem-meta__head h3 {
+  margin: 0 0 3px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.vp-problem-meta__head .ws-muted {
+  margin: 0;
+}
+
+.vp-problem-meta__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+
+.vp-problem-meta__item {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.vp-problem-meta__top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vp-problem-meta__alias {
+  flex: none;
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.vp-problem-meta__top strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vp-problem-meta__difficulty {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.vp-problem-meta__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+.vp-problem-meta__tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--accent-weak);
+  color: var(--accent-text);
+  font-size: 10px;
+}
+
+.vp-problem-meta__confidence {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--warn-weak);
+  color: var(--warn);
+  font-size: 10px;
+}
+
+.vp-problem-meta__note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .vp-problem-meta {
+    padding: 12px;
+  }
+  .vp-problem-meta__grid {
+    grid-template-columns: 1fr;
+  }
+}

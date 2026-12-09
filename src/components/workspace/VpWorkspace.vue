@@ -13,7 +13,7 @@ import {
   summarizeImport
 } from '../../lib/vp';
 import type { VpScoreboard, VpSummary } from '../../lib/vp';
-import { parseAbilityFile, summarizeAbilityFile } from '../../lib/ability';
+import { parseAbilityFile, summarizeAbilityFile, dimensionLabel } from '../../lib/ability';
 import type { AbilityFileSummary } from '../../lib/ability';
 
 const configured = isSupabaseConfigured;
@@ -249,6 +249,19 @@ function infoFor(record: VpRecord): OfficialInfo {
     }
   );
 }
+
+const detailAbilityProblems = computed(() => {
+  const raw = detailRecord.value?.problem_meta;
+  if (!raw) return [];
+  try {
+    return parseAbilityFile(raw).problems.map((problem) => ({
+      ...problem,
+      dimensionLabels: problem.dimensions.map((dimension) => dimensionLabel(dimension))
+    }));
+  } catch {
+    return [];
+  }
+});
 
 /* ------------------------------------------------------------------ */
 /* 数据加载 / 路由                                                     */
@@ -881,6 +894,29 @@ function cardClass(record: VpRecord): string[] {
               </strong>
             </div>
           </div>
+
+          <section v-if="detailAbilityProblems.length" class="vp-problem-meta">
+            <div class="vp-problem-meta__head">
+              <div>
+                <h3>题目难度与类型</h3>
+                <p class="ws-muted">来自本场导入的 .vp-ability.json；难度为 CF 式分数。</p>
+              </div>
+            </div>
+            <div class="vp-problem-meta__grid">
+              <article v-for="problem in detailAbilityProblems" :key="problem.alias" class="vp-problem-meta__item">
+                <div class="vp-problem-meta__top">
+                  <span class="vp-problem-meta__alias">{{ problem.alias }}</span>
+                  <strong>{{ problem.title }}</strong>
+                  <span class="vp-problem-meta__difficulty">CF {{ problem.difficulty }}</span>
+                </div>
+                <div class="vp-problem-meta__tags">
+                  <span v-for="label in problem.dimensionLabels" :key="label" class="vp-problem-meta__tag">{{ label }}</span>
+                  <span v-if="problem.confidence === 'low'" class="vp-problem-meta__confidence">低置信</span>
+                </div>
+                <p v-if="problem.note" class="vp-problem-meta__note">{{ problem.note }}</p>
+              </article>
+            </div>
+          </section>
 
           <div v-if="isOwner" class="vp-medal-editor">
             <span class="vp-medal-editor__label">奖牌线（默认前 10% / 30% / 60%，可手动覆盖）</span>

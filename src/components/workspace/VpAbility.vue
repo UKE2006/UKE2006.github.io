@@ -98,9 +98,15 @@ const radarGrid = computed(() =>
 );
 
 const radarAxes = computed(() =>
-  dimensions.map((_, index) => {
+  dimensions.map((dimension, index) => {
     const point = polar(index, RADAR.radius);
-    return { x: point.x.toFixed(1), y: point.y.toFixed(1), x2: RADAR.cx.toFixed(1), y2: RADAR.cy.toFixed(1) };
+    return {
+      id: dimension.id,
+      x: point.x.toFixed(1),
+      y: point.y.toFixed(1),
+      x2: RADAR.cx.toFixed(1),
+      y2: RADAR.cy.toFixed(1)
+    };
   })
 );
 
@@ -125,6 +131,54 @@ const radarDots = computed(() =>
     return { x: point.x.toFixed(1), y: point.y.toFixed(1), id: dimension.id };
   })
 );
+
+const radarHover = ref<{
+  id: AbilityDimensionId;
+  label: string;
+  value: number;
+  delta: number;
+  x: number;
+  y: number;
+} | null>(null);
+
+function showRadarHover(id: AbilityDimensionId) {
+  const index = dimensions.findIndex((dimension) => dimension.id === id);
+  if (index < 0) return;
+  const point = radarPoint(index, history.value.current[id]);
+  radarHover.value = {
+    id,
+    label: dimensionLabel(id),
+    value: history.value.current[id],
+    delta: history.value.latestDeltas[id] ?? 0,
+    x: point.x,
+    y: point.y
+  };
+}
+
+function hideRadarHover() {
+  radarHover.value = null;
+}
+
+/** 鼠标在雷达图任意位置移动时，按最近的角度显示对应维度 */
+function handleRadarMove(event: MouseEvent) {
+  const svg = event.currentTarget as SVGSVGElement | null;
+  if (!svg) return;
+  const rect = svg.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const x = ((event.clientX - rect.left) / rect.width) * RADAR.width;
+  const y = ((event.clientY - rect.top) / rect.height) * RADAR.height;
+  const dx = x - RADAR.cx;
+  const dy = y - RADAR.cy;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  if (distance > RADAR.labelRadius + 24) {
+    hideRadarHover();
+    return;
+  }
+  const angle = Math.atan2(dy, dx);
+  const step = (Math.PI * 2) / dimensions.length;
+  const index = (Math.round((angle + Math.PI / 2) / step) + dimensions.length) % dimensions.length;
+  showRadarHover(dimensions[index].id);
+}
 
 const selectedDimension = ref<'overall' | AbilityDimensionId>('overall');
 const trendOptions = [
@@ -298,29 +352,51 @@ onMounted(loadAbility);
               <h2>能力雷达</h2>
               <span>13 维 · 当前值</span>
             </div>
-            <svg class="ability-radar" :viewBox="`0 0 ${RADAR.width} ${RADAR.height}`" role="img" aria-label="13 维 VP 能力雷达图">
-              <polygon v-for="(points, index) in radarGrid" :key="`grid-${index}`" class="ability-radar__grid" :points="points" />
-              <line
-                v-for="axis in radarAxes"
-                :key="`axis-${axis.x2}-${axis.y2}`"
-                class="ability-radar__axis"
-                :x1="axis.x"
-                :y1="axis.y"
-                :x2="axis.x2"
-                :y2="axis.y2"
-              />
-              <polygon class="ability-radar__area" :points="radarPolygon" />
-              <circle v-for="dot in radarDots" :key="`dot-${dot.id}`" class="ability-radar__dot" :cx="dot.x" :cy="dot.y" r="2.8" />
-              <text
-                v-for="label in radarLabels"
-                :key="`label-${label.id}`"
-                class="ability-radar__label"
-                :x="label.x"
-                :y="label.y"
-                :text-anchor="label.anchor"
-                dominant-baseline="middle"
-              >{{ label.label }}</text>
-            </svg>
+            <div class="ability-radar-wrap" @mouseleave="hideRadarHover">
+              <svg class="ability-radar" :viewBox="`0 0 ${RADAR.width} ${RADAR.height}`" role="img" aria-label="13 维 VP 能力雷达图" @mousemove="handleRadarMove">
+                <polygon v-for="(points, index) in radarGrid" :key="`grid-${index}`" class="ability-radar__grid" :points="points" />
+                <line
+                  v-for="axis in radarAxes"
+                  :key="`axis-${axis.id}`"
+                  class="ability-radar__axis"
+                  :x1="axis.x"
+                  :y1="axis.y"
+                  :x2="axis.x2"
+                  :y2="axis.y2"
+                  @mouseenter="showRadarHover(axis.id)"
+                />
+                <polygon class="ability-radar__area" :points="radarPolygon" />
+                <circle v-for="dot in radarDots" :key="`dot-${dot.id}`" class="ability-radar__dot" :cx="dot.x" :cy="dot.y" r="2.8" />
+                <circle
+                  v-for="dot in radarDots"
+                  :key="`hit-${dot.id}`"
+                  class="ability-radar__hit"
+                  :cx="dot.x"
+                  :cy="dot.y"
+                  r="11"
+                  @mouseenter="showRadarHover(dot.id)"
+                />
+                <text
+                  v-for="label in radarLabels"
+                  :key="`label-${label.id}`"
+                  class="ability-radar__label"
+                  :x="label.x"
+                  :y="label.y"
+                  :text-anchor="label.anchor"
+                  dominant-baseline="middle"
+                  @mouseenter="showRadarHover(label.id)"
+                >{{ label.label }}</text>
+              </svg>
+              <div
+                v-if="radarHover"
+                class="ability-radar__tooltip"
+                :style="{ left: `${(radarHover.x / RADAR.width) * 100}%`, top: `${(radarHover.y / RADAR.height) * 100}%` }"
+              >
+                <span>{{ radarHover.label }}</span>
+                <strong>{{ formatRating(radarHover.value) }}</strong>
+                <em :class="radarHover.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(radarHover.delta) }}</em>
+              </div>
+            </div>
           </section>
 
           <section class="ability-card">
@@ -374,13 +450,19 @@ onMounted(loadAbility);
             <span>仅列出带能力元数据的比赛</span>
           </div>
           <div class="ability-history">
-            <div v-for="snapshot in snapshotRows.slice().reverse()" :key="snapshot.recordId" class="ability-history__row">
+            <a
+              v-for="snapshot in snapshotRows.slice().reverse()"
+              :key="snapshot.recordId"
+              class="ability-history__row"
+              :href="withBase('/vp/') + '?id=' + encodeURIComponent(snapshot.recordId)"
+              title="打开这场 VP 详情"
+            >
               <span class="ability-history__date">{{ snapshot.date }}</span>
               <span class="ability-history__name">{{ snapshot.contestName }}</span>
               <span class="ability-history__solved">{{ snapshot.solved }} 题</span>
               <strong>{{ formatRating(snapshot.overall) }}</strong>
               <em :class="snapshot.overallDelta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(snapshot.overallDelta) }}</em>
-            </div>
+            </a>
           </div>
         </section>
 

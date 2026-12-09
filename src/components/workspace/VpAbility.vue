@@ -12,6 +12,7 @@ import {
   UNATTEMPTED_WEIGHT,
   computeAbilityHistory,
   dimensionLabel,
+  vpTimestampOf,
   type AbilityDimensionId
 } from '../../lib/ability';
 
@@ -35,8 +36,9 @@ const history = computed(() => {
     .map((row) => ({
       recordId: row.id,
       contestName: row.contest_name,
-      contestDate: row.contest_date,
+      contestDate: null,
       createdAt: row.created_at,
+      vpAt: vpTimestampOf(row.raw_session, row.created_at),
       meta: row.problem_meta,
       session: row.raw_session
     }));

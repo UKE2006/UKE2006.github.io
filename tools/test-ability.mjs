@@ -7,8 +7,10 @@ import {
   ABILITY_INITIAL_RATING,
   ABILITY_DIMENSIONS,
   computeAbilityHistory,
+  formatAbilityDate,
   parseAbilityFile,
-  summarizeAbilityFile
+  summarizeAbilityFile,
+  vpTimestampOf
 } from '../src/lib/ability.ts';
 
 let pass = 0;
@@ -169,6 +171,39 @@ try {
 check('拒绝未知维度', parseError.includes('未知维度'), parseError);
 
 check('所有维度都有值', ABILITY_DIMENSIONS.every((dimension) => typeof history.current[dimension.id] === 'number'));
+
+// 能力图时间必须取 VP 时间，而不是 srk 里的原比赛日期
+const vpTime = '2026-03-04T12:00:00+08:00';
+const vpAt = vpTimestampOf(
+  { exportedAt: '2026-03-04T12:00:00+08:00', session: { firstStartedAt: new Date(vpTime).getTime() } },
+  '2025-01-01T00:00:00Z'
+);
+const vpDateHistory = computeAbilityHistory([
+  {
+    recordId: 'date-r1',
+    contestName: '原比赛在 2025 年',
+    contestDate: '2025-01-01',
+    createdAt: '2026-03-10T00:00:00Z',
+    vpAt,
+    meta: {
+      version: 1,
+      difficultyScale: 'cf-800-3500',
+      problems: [{ alias: 'A', title: 'A', difficulty: 1500, dimensions: ['math'] }]
+    },
+    session: {
+      app: 'VP Scoreboard Simulator',
+      team: { name: '我' },
+      submissions: [{ problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 600000 }]
+    }
+  }
+]);
+check('能力图横轴使用 VP 时间而不是比赛日期', vpDateHistory.snapshots[0].date !== '2025-01-01', vpDateHistory.snapshots[0].date);
+check(
+  '能力图日期按 VP 本地日期显示',
+  vpDateHistory.snapshots[0].date === formatAbilityDate(vpTime),
+  JSON.stringify({ got: vpDateHistory.snapshots[0].date, expected: formatAbilityDate(vpTime) })
+);
+check('vpTimestampOf 优先 session.firstStartedAt', new Date(vpTimestampOf({ exportedAt: '2026-03-04T12:00:00+08:00', session: { firstStartedAt: new Date(vpTime).getTime() } }, '2025-01-01T00:00:00Z')).toISOString() === new Date(vpTime).toISOString());
 
 console.log(`\n===== 能力图逻辑：${pass} 通过 / ${fail} 失败 =====`);
 process.exit(fail ? 1 : 0);

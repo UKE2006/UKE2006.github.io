@@ -74,6 +74,8 @@ export interface AbilityContestInput {
   contestName: string;
   contestDate: string | null;
   createdAt: string;
+  /** VP 实际时间（优先进 session.firstStartedAt / exportedAt）；用于能力图排序和横轴 */
+  vpAt?: string;
   meta: unknown;
   session: unknown;
 }
@@ -107,6 +109,42 @@ function asString(value: unknown): string {
 function asNumber(value: unknown): number | null {
   const number = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(number) ? number : null;
+}
+
+/** 能力图使用的日期：按浏览器本地时区显示，避免 UTC 跨日 */
+export function formatAbilityDate(value: string | number | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return typeof value === 'string' ? value.slice(0, 10) : '';
+  }
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * 从 vp-session 中找 VP 实际时间：
+ * 优先 session.firstStartedAt（开始 VP 的时间），其次 exportedAt / session.updatedAt，最后用记录创建时间。
+ * 不读取 srk 的比赛日期——能力图横轴要的是“什么时候打的 VP”，不是原比赛日期。
+ */
+export function vpTimestampOf(session: unknown, fallbackIso: string): string {
+  const raw = asObject(session);
+  const sessionData = asObject(raw.session);
+  const started = asNumber(sessionData.firstStartedAt);
+  if (started != null && started > 0) {
+    const date = new Date(started);
+    if (!Number.isNaN(date.getTime())) return date.toISOString();
+  }
+  const candidates = [raw.exportedAt, sessionData.exportedAt, sessionData.updatedAt];
+  for (const candidate of candidates) {
+    const value = asString(candidate);
+    if (!value) continue;
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) return date.toISOString();
+  }
+  const fallback = new Date(fallbackIso);
+  return Number.isNaN(fallback.getTime()) ? fallbackIso : fallback.toISOString();
 }
 
 export function dimensionLabel(id: AbilityDimensionId): string {
@@ -202,8 +240,8 @@ export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHi
   const current = emptyDimensions();
   const snapshots: AbilitySnapshot[] = [];
   const sorted = [...records].sort((a, b) => {
-    const dateA = a.contestDate || a.createdAt;
-    const dateB = b.contestDate || b.createdAt;
+    const dateA = a.vpAt || a.createdAt;
+    const dateB = b.vpAt || b.createdAt;
     if (dateA !== dateB) return dateA.localeCompare(dateB);
     return a.createdAt.localeCompare(b.createdAt);
   });
@@ -268,7 +306,7 @@ export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHi
     snapshots.push({
       recordId: record.recordId,
       contestName: record.contestName,
-      date: record.contestDate || record.createdAt.slice(0, 10),
+      date: formatAbilityDate(record.vpAt || record.createdAt),
       dimensions: { ...next },
       overall,
       deltas,

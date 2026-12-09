@@ -52,7 +52,10 @@ const latestSnapshot = computed(() => history.value.snapshots[history.value.snap
 const coveredCount = computed(() => history.value.snapshots.length);
 const overallDelta = computed(() => {
   const snapshots = history.value.snapshots;
-  if (snapshots.length < 2) return 0;
+  if (snapshots.length === 0) return 0;
+  if (snapshots.length === 1) {
+    return snapshots[0].overall - ABILITY_INITIAL_RATING;
+  }
   return snapshots[snapshots.length - 1].overall - snapshots[snapshots.length - 2].overall;
 });
 
@@ -268,7 +271,9 @@ const snapshotRows = computed(() =>
     const previous = history.value.snapshots[index - 1];
     return {
       ...snapshot,
-      overallDelta: previous ? snapshot.overall - previous.overall : 0
+      overallDelta: previous
+        ? snapshot.overall - previous.overall
+        : snapshot.overall - ABILITY_INITIAL_RATING
     };
   })
 );

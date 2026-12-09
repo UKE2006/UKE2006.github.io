@@ -4089,3 +4089,77 @@ html[data-theme='dark'] .vp-card.top-3 {
     grid-template-columns: 1fr;
   }
 }
+
+/* VP 详情题目元数据：紧凑单行布局 */
+.vp-problem-meta {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+}
+
+.vp-problem-meta__head {
+  margin-bottom: 7px;
+}
+
+.vp-problem-meta__head h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.vp-problem-meta__grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+}
+
+.vp-problem-meta__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 8px;
+}
+
+.vp-problem-meta__alias {
+  font-size: 10.5px;
+}
+
+.vp-problem-meta__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vp-problem-meta__tags {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 3px;
+  margin-top: 0;
+}
+
+.vp-problem-meta__tag {
+  padding: 1px 5px;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.vp-problem-meta__difficulty {
+  flex: none;
+  margin-left: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+@media (max-width: 760px) {
+  .vp-problem-meta {
+    padding: 9px 10px;
+  }
+  .vp-problem-meta__grid {
+    grid-template-columns: 1fr;
+  }
+}

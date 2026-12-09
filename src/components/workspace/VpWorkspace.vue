@@ -897,24 +897,17 @@ function cardClass(record: VpRecord): string[] {
 
           <section v-if="detailAbilityProblems.length" class="vp-problem-meta">
             <div class="vp-problem-meta__head">
-              <div>
-                <h3>题目难度与类型</h3>
-                <p class="ws-muted">来自本场导入的 .vp-ability.json；难度为 CF 式分数。</p>
-              </div>
+              <h3>题目难度与类型</h3>
             </div>
             <div class="vp-problem-meta__grid">
-              <article v-for="problem in detailAbilityProblems" :key="problem.alias" class="vp-problem-meta__item">
-                <div class="vp-problem-meta__top">
-                  <span class="vp-problem-meta__alias">{{ problem.alias }}</span>
-                  <strong>{{ problem.title }}</strong>
-                  <span class="vp-problem-meta__difficulty">CF {{ problem.difficulty }}</span>
-                </div>
-                <div class="vp-problem-meta__tags">
+              <div v-for="problem in detailAbilityProblems" :key="problem.alias" class="vp-problem-meta__item">
+                <span class="vp-problem-meta__alias">{{ problem.alias }}</span>
+                <strong class="vp-problem-meta__title" :title="problem.title">{{ problem.title }}</strong>
+                <span class="vp-problem-meta__tags">
                   <span v-for="label in problem.dimensionLabels" :key="label" class="vp-problem-meta__tag">{{ label }}</span>
-                  <span v-if="problem.confidence === 'low'" class="vp-problem-meta__confidence">低置信</span>
-                </div>
-                <p v-if="problem.note" class="vp-problem-meta__note">{{ problem.note }}</p>
-              </article>
+                </span>
+                <span class="vp-problem-meta__difficulty">{{ problem.difficulty }}</span>
+              </div>
             </div>
           </section>
 

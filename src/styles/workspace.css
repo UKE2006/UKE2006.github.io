@@ -1916,12 +1916,6 @@ html[data-theme='dark'] .mat-icon.ext-doc {
   font-size: 11.5px;
 }
 
-.vp-card-open {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 11px;
-}
-
 .vp-card-title {
   padding: 0;
   border: 0;

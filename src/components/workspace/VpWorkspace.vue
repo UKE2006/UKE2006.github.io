@@ -881,7 +881,6 @@ function cardClass(record: VpRecord): string[] {
               <span class="vp-type" :class="typeClass(record.contest_type)">{{ record.contest_type }}</span>
               <span v-if="record.contest_date" class="vp-date">比赛 {{ formatDate(record.contest_date) }}</span>
               <span class="vp-date vp-date--vp">VP {{ formatVpDate(record) }}</span>
-              <span class="vp-card-open">查看榜单 →</span>
             </div>
             <button class="vp-card-title" type="button" @click="openRecord(record.id)">{{ record.contest_name }}</button>
             <p v-if="record.team_name" class="vp-card-team">

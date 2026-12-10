@@ -7,7 +7,6 @@ import {
   ABILITY_INITIAL_RATING,
   ABILITY_K,
   ABILITY_OVERALL_K,
-  ABILITY_OVERALL_MAX_SWING,
   FAILED_WEIGHT,
   MAX_WRONG_ATTEMPT_PENALTY,
   SOLVED_WEIGHT,
@@ -556,8 +555,8 @@ onMounted(loadAbility);
         </section>
 
         <p class="ability-formula">
-          自建评分模型（不是官方 XCPC Rating）：总 Rating 由每场表现分单独更新（K={{ ABILITY_OVERALL_K }}，
-          单场最多 ±{{ ABILITY_OVERALL_MAX_SWING }}）；13 维雷达每维初始 {{ ABILITY_INITIAL_RATING }} 分、K={{ ABILITY_K }}。
+          自建评分模型（不是官方 XCPC Rating）：总 Rating 由每场表现分单独更新，K={{ ABILITY_OVERALL_K }}，不设单场上限；
+          13 维雷达每维初始 {{ ABILITY_INITIAL_RATING }} 分、K={{ ABILITY_K }}，同样不设单场上限。
           已通过题权重 {{ SOLVED_WEIGHT }}，尝试未过权重 {{ FAILED_WEIGHT }}，未提交权重 {{ UNATTEMPTED_WEIGHT }}；
           通过题的每次错误最多扣 {{ MAX_WRONG_ATTEMPT_PENALTY * 100 }}% 表现分。只有成功解析
           <code>.vp-ability.json</code> 的比赛参与计算。

@@ -6,7 +6,9 @@
 import {
   ABILITY_INITIAL_RATING,
   ABILITY_DIMENSIONS,
+  ABILITY_K,
   ABILITY_OVERALL_K,
+  UNATTEMPTED_WEIGHT,
   abilityRatingTier,
   computeAbilityHistory,
   formatAbilityDate,
@@ -262,6 +264,34 @@ const failedPerformance = oneContestHistory(
   [{ problem: 'A', accepted: false, pending: false, verdict: 'WA', contestTimeMs: 600000 }]
 ).snapshots[0].performance;
 check('通过题目的表现分高于未通过', solvedPerformance > failedPerformance, JSON.stringify({ solvedPerformance, failedPerformance }));
+
+check('总 Rating 与单项使用同一个 K', ABILITY_OVERALL_K === ABILITY_K, JSON.stringify({ ABILITY_OVERALL_K, ABILITY_K }));
+check('未做题权重为 0.4', UNATTEMPTED_WEIGHT === 0.4, String(UNATTEMPTED_WEIGHT));
+
+// 高表现不再被单场上限截断
+const noCapHistory = computeAbilityHistory([
+  {
+    recordId: 'nocap',
+    contestName: '上限测试',
+    contestDate: null,
+    createdAt: '2026-03-10T00:00:00Z',
+    meta: {
+      version: 1,
+      difficultyScale: 'cf-800-3500',
+      problems: [{ alias: 'A', title: 'A', difficulty: 5000, dimensions: ['math'] }]
+    },
+    session: {
+      app: 'VP Scoreboard Simulator',
+      team: { name: '我' },
+      submissions: [{ problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 600000 }]
+    }
+  }
+]);
+check(
+  '总 Rating 不设单场上限',
+  (noCapHistory.snapshots[0]?.overall ?? 0) > 2000,
+  JSON.stringify(noCapHistory.snapshots[0]?.overall)
+);
 
 console.log(`\n===== 能力图逻辑：${pass} 通过 / ${fail} 失败 =====`);
 process.exit(fail ? 1 : 0);

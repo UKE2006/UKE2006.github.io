@@ -35,16 +35,16 @@ const DIMENSION_IDS = new Set<string>(ABILITY_DIMENSIONS.map((dimension) => dime
 
 export const ABILITY_INITIAL_RATING = 1500;
 export const ABILITY_K = 120;
-export const ABILITY_MAX_SWING = 160;
-export const ABILITY_OVERALL_K = 40;
-export const ABILITY_OVERALL_MAX_SWING = 120;
-export const ABILITY_MIN = 400;
-export const ABILITY_MAX = 4500;
+/** 总 Rating 与单项使用同一个 K */
+export const ABILITY_OVERALL_K = ABILITY_K;
+/** 表现分反推时的搜索范围，仅用于计算表现分，不是总 Rating 的上限 */
+const PERFORMANCE_MIN = 400;
+const PERFORMANCE_MAX = 4500;
 
 /** 题目结果权重 */
 export const SOLVED_WEIGHT = 1;
 export const FAILED_WEIGHT = 0.7;
-export const UNATTEMPTED_WEIGHT = 0.25;
+export const UNATTEMPTED_WEIGHT = 0.4;
 export const WRONG_ATTEMPT_PENALTY = 0.06;
 export const MAX_WRONG_ATTEMPT_PENALTY = 0.4;
 
@@ -323,11 +323,11 @@ function computePerformanceRating(
       0
     ) / weightSum;
 
-  if (achieved <= expectedAt(ABILITY_MIN)) return ABILITY_MIN;
-  if (achieved >= expectedAt(ABILITY_MAX)) return ABILITY_MAX;
+  if (achieved <= expectedAt(PERFORMANCE_MIN)) return PERFORMANCE_MIN;
+  if (achieved >= expectedAt(PERFORMANCE_MAX)) return PERFORMANCE_MAX;
 
-  let low = ABILITY_MIN;
-  let high = ABILITY_MAX;
+  let low = PERFORMANCE_MIN;
+  let high = PERFORMANCE_MAX;
   for (let iteration = 0; iteration < 60; iteration += 1) {
     const middle = (low + high) / 2;
     if (expectedAt(middle) < achieved) low = middle;
@@ -378,8 +378,7 @@ export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHi
 
       if (weightSum > 0) {
         const rawDelta = (ABILITY_K * surpriseSum) / weightSum;
-        const delta = Math.max(-ABILITY_MAX_SWING, Math.min(ABILITY_MAX_SWING, rawDelta));
-        next[dimension.id] = Math.max(ABILITY_MIN, Math.min(ABILITY_MAX, current[dimension.id] + delta));
+        next[dimension.id] = current[dimension.id] + rawDelta;
         deltas[dimension.id] = round(next[dimension.id] - current[dimension.id]);
       }
     }
@@ -387,17 +386,9 @@ export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHi
     if (!hasAttempt) continue;
 
     const performance = round(computePerformanceRating(meta, stats));
-    const overallDelta = Math.max(
-      -ABILITY_OVERALL_MAX_SWING,
-      Math.min(
-        ABILITY_OVERALL_MAX_SWING,
-        (ABILITY_OVERALL_K * (performance - overallRating)) / 400
-      )
-    );
-    overallRating = Math.max(
-      ABILITY_MIN,
-      Math.min(ABILITY_MAX, overallRating + overallDelta)
-    );
+    // 总 Rating 不设单场变化上限，也不限制上下界
+    const overallDelta = (ABILITY_OVERALL_K * (performance - overallRating)) / 400;
+    overallRating += overallDelta;
 
     for (const dimension of ABILITY_DIMENSIONS) {
       current[dimension.id] = next[dimension.id];

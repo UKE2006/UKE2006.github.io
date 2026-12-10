@@ -201,6 +201,8 @@ const trendChart = computed(() => {
       ? snapshot.overall
       : snapshot.dimensions[selectedDimension.value]
   );
+  // 折线图从初始 1500 开始，第一场才能看出相对初始值的涨跌
+  const chartValues = [ABILITY_INITIAL_RATING, ...values];
   const width = 680;
   const height = 260;
   const left = 48;
@@ -210,8 +212,8 @@ const trendChart = computed(() => {
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
 
-  let min = Math.min(...values);
-  let max = Math.max(...values);
+  let min = Math.min(...chartValues);
+  let max = Math.max(...chartValues);
   if (max - min < 100) {
     const middle = (max + min) / 2;
     min = middle - 50;
@@ -221,24 +223,38 @@ const trendChart = computed(() => {
   max = Math.ceil((max + 20) / 50) * 50;
 
   const xFor = (index: number) =>
-    snapshots.length === 1
-      ? left + plotWidth / 2
-      : left + (index / (snapshots.length - 1)) * plotWidth;
+    left + (index / (chartValues.length - 1)) * plotWidth;
   const yFor = (value: number) => top + ((max - value) / (max - min)) * plotHeight;
 
-  const points = values.map((value, index) => ({
-    x: Number(xFor(index).toFixed(1)),
-    y: Number(yFor(value).toFixed(1)),
-    value,
-    date: snapshots[index].date,
-    name: snapshots[index].contestName
-  }));
+  const points = chartValues.map((value, index) => {
+    if (index === 0) {
+      return {
+        x: Number(xFor(index).toFixed(1)),
+        y: Number(yFor(value).toFixed(1)),
+        value,
+        date: '',
+        name: '初始 Rating',
+        performance: null as number | null,
+        initial: true
+      };
+    }
+    const snapshot = snapshots[index - 1];
+    return {
+      x: Number(xFor(index).toFixed(1)),
+      y: Number(yFor(value).toFixed(1)),
+      value,
+      date: snapshot.date,
+      name: snapshot.contestName,
+      performance: snapshot.performance,
+      initial: false
+    };
+  });
   const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`).join(' ');
   const grid = [0, 1, 2, 3, 4].map((index) => {
     const value = min + ((max - min) * index) / 4;
     return { y: Number(yFor(value).toFixed(1)), label: Math.round(value) };
   });
-  const labelEvery = Math.max(1, Math.ceil(snapshots.length / 8));
+  const labelEvery = Math.max(1, Math.ceil(points.length / 8));
 
   return {
     width,
@@ -248,8 +264,8 @@ const trendChart = computed(() => {
     grid,
     xLabels: points.map((point, index) => ({
       x: point.x,
-      label: point.date.slice(5),
-      show: index % labelEvery === 0 || index === points.length - 1
+      label: point.initial ? '初始' : point.date.slice(5),
+      show: point.initial || index % labelEvery === 0 || index === points.length - 1
     })),
     min,
     max
@@ -283,8 +299,9 @@ const trendHover = ref<{
   date: string;
   name: string;
   value: number;
-  performance: number;
+  performance: number | null;
   delta: number;
+  initial: boolean;
 } | null>(null);
 
 function clearTrendHover() {
@@ -303,26 +320,20 @@ function handleTrendMove(event: MouseEvent) {
     Math.abs(point.x - x) < Math.abs(best.x - x) ? point : best
   );
   const index = chart.points.indexOf(nearest);
-  const snapshot = history.value.snapshots[index];
-  const previous = history.value.snapshots[index - 1];
-  if (!snapshot) return;
+  const previous = chart.points[index - 1];
+  const snapshot = nearest.initial ? null : history.value.snapshots[index - 1];
+  if (!snapshot && !nearest.initial) return;
 
-  let delta = 0;
-  if (previous) {
-    delta =
-      selectedDimension.value === 'overall'
-        ? snapshot.overall - previous.overall
-        : snapshot.dimensions[selectedDimension.value] -
-          previous.dimensions[selectedDimension.value];
-  }
+  const delta = previous ? nearest.value - previous.value : 0;
   trendHover.value = {
     x: nearest.x,
     y: nearest.y,
     date: nearest.date,
     name: nearest.name,
     value: nearest.value,
-    performance: snapshot.performance,
-    delta
+    performance: nearest.initial ? null : nearest.performance,
+    delta,
+    initial: nearest.initial
   };
 }
 
@@ -503,12 +514,12 @@ onMounted(loadAbility);
                   :style="{ left: `${(trendHover.x / trendChart.width) * 100}%`, top: `${(trendHover.y / trendChart.height) * 100}%` }"
                 >
                   <div class="ability-trend__tooltip-line">
-                    <span>{{ trendHover.date }}</span>
+                    <span>{{ trendHover.initial ? '初始' : trendHover.date }}</span>
                     <strong :class="ratingClass(trendHover.value)">{{ formatRating(trendHover.value) }}</strong>
                     <em :class="trendHover.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(trendHover.delta) }}</em>
                   </div>
                   <small>{{ trendHover.name }}</small>
-                  <small class="ability-trend__performance">表现 <strong :class="ratingClass(trendHover.performance)">{{ formatPerformance(trendHover.performance) }}</strong></small>
+                  <small v-if="trendHover.performance != null" class="ability-trend__performance">表现 <strong :class="ratingClass(trendHover.performance)">{{ formatPerformance(trendHover.performance) }}</strong></small>
                 </div>
               </div>
               <p class="ability-chart-note">

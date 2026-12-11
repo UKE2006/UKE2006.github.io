@@ -6,9 +6,9 @@
  * - 题目难度使用 CF 式分数（建议 800-3500）
  * - 期望通过率：E = 1 / (1 + 10^((difficulty - ability)/400))
  * - 已通过：实际表现 1，但每错一次扣一点表现分
- * - 尝试但未通过：实际表现 0，权重较高
- * - 完全没提交：实际表现 0，但权重较低（仍然计入，避免“没开题就无损”）
- * - 每场每个维度按题目权重计算平均 surprise，再乘 K 并限制单场幅度
+ * - 尝试但未通过：实际表现 0，权重 1
+ * - 完全没提交：实际表现 0，权重 1（所有题目同等计入）
+ * - 每场每个维度按题目权重计算平均 surprise，再乘 K；不设单场变化上限
  */
 
 import { computeSessionStats } from './vp.ts';
@@ -43,8 +43,8 @@ const PERFORMANCE_MAX = 4500;
 
 /** 题目结果权重 */
 export const SOLVED_WEIGHT = 1;
-export const FAILED_WEIGHT = 0.7;
-export const UNATTEMPTED_WEIGHT = 0.4;
+export const FAILED_WEIGHT = 1;
+export const UNATTEMPTED_WEIGHT = 1;
 export const WRONG_ATTEMPT_PENALTY = 0.06;
 export const MAX_WRONG_ATTEMPT_PENALTY = 0.4;
 

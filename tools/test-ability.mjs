@@ -8,6 +8,8 @@ import {
   ABILITY_DIMENSIONS,
   ABILITY_K,
   ABILITY_OVERALL_K,
+  FAILED_WEIGHT,
+  SOLVED_WEIGHT,
   UNATTEMPTED_WEIGHT,
   abilityRatingTier,
   computeAbilityHistory,
@@ -46,7 +48,8 @@ const session = {
     { problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 1800000 },
     { problem: 'A', accepted: false, pending: false, verdict: 'WA', contestTimeMs: 1200000 },
     { problem: 'B', accepted: false, pending: false, verdict: 'WA', contestTimeMs: 2400000 },
-    { problem: 'D', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 3000000 }
+    { problem: 'B', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 3000000 },
+    { problem: 'D', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 3600000 }
   ]
 };
 const file = parseAbilityFile(meta);
@@ -266,7 +269,11 @@ const failedPerformance = oneContestHistory(
 check('通过题目的表现分高于未通过', solvedPerformance > failedPerformance, JSON.stringify({ solvedPerformance, failedPerformance }));
 
 check('总 Rating 与单项使用同一个 K', ABILITY_OVERALL_K === ABILITY_K, JSON.stringify({ ABILITY_OVERALL_K, ABILITY_K }));
-check('未做题权重为 0.4', UNATTEMPTED_WEIGHT === 0.4, String(UNATTEMPTED_WEIGHT));
+check(
+  '所有题目权重为 1',
+  UNATTEMPTED_WEIGHT === 1 && FAILED_WEIGHT === 1 && SOLVED_WEIGHT === 1,
+  JSON.stringify({ UNATTEMPTED_WEIGHT, FAILED_WEIGHT, SOLVED_WEIGHT })
+);
 
 // 高表现不再被单场上限截断
 const noCapHistory = computeAbilityHistory([

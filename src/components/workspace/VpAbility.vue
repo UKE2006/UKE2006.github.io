@@ -302,6 +302,7 @@ const trendHover = ref<{
   performance: number | null;
   delta: number;
   initial: boolean;
+  protectedByLevel: boolean;
 } | null>(null);
 
 function clearTrendHover() {
@@ -333,7 +334,8 @@ function handleTrendMove(event: MouseEvent) {
     value: nearest.value,
     performance: nearest.initial ? null : nearest.performance,
     delta,
-    initial: nearest.initial
+    initial: nearest.initial,
+    protectedByLevel: nearest.initial ? false : Boolean(snapshot?.protectedByLevel)
   };
 }
 
@@ -519,6 +521,7 @@ onMounted(loadAbility);
                     <em :class="trendHover.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(trendHover.delta) }}</em>
                   </div>
                   <small>{{ trendHover.name }}</small>
+                  <small v-if="trendHover.protectedByLevel" class="ability-trend__protected">等级保护 · 总 Rating 不变</small>
                   <small v-if="trendHover.performance != null" class="ability-trend__performance">表现 <strong :class="ratingClass(trendHover.performance)">{{ formatPerformance(trendHover.performance) }}</strong></small>
                 </div>
               </div>
@@ -553,7 +556,7 @@ onMounted(loadAbility);
               :key="snapshot.recordId"
               class="ability-history__row"
               :href="withBase('/vp/') + '?id=' + encodeURIComponent(snapshot.recordId)"
-              title="打开这场 VP 详情"
+              :title="snapshot.protectedByLevel ? '等级保护：本场总 Rating 不变' : '打开这场 VP 详情'"
             >
               <span class="ability-history__date">{{ snapshot.date }}</span>
               <span class="ability-history__name">{{ snapshot.contestName }}</span>
@@ -570,7 +573,8 @@ onMounted(loadAbility);
           13 维雷达每维初始 {{ ABILITY_INITIAL_RATING }} 分、K={{ ABILITY_K }}，同样不设单场上限。
           已通过题权重 {{ SOLVED_WEIGHT }}，尝试未过权重 {{ FAILED_WEIGHT }}，未提交权重 {{ UNATTEMPTED_WEIGHT }}；
           通过题的每次错误最多扣 {{ MAX_WRONG_ATTEMPT_PENALTY * 100 }}% 表现分。只有成功解析
-          <code>.vp-ability.json</code> 的比赛参与计算。
+          <code>.vp-ability.json</code> 的比赛参与计算。总 Rating 保护：省赛 ≥ 2200、邀请赛 ≥ 2400、区域赛 ≥ 3200，
+          且当前总 Rating 与本场表现分都高于阈值时不变；Final 不设保护。
         </p>
       </template>
     </template>

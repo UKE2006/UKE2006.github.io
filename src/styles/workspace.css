@@ -4404,3 +4404,8 @@ html[data-theme='dark'] .vp-card.top-3 {
 .vp-detail-vp-time {
   color: var(--accent-text);
 }
+
+.ability-trend__tooltip .ability-trend__protected {
+  color: var(--warn);
+  font-size: 10px;
+}

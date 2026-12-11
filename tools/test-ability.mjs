@@ -8,12 +8,14 @@ import {
   ABILITY_DIMENSIONS,
   ABILITY_K,
   ABILITY_OVERALL_K,
+  CONTEST_LEVEL_THRESHOLDS,
   FAILED_WEIGHT,
   SOLVED_WEIGHT,
   UNATTEMPTED_WEIGHT,
   abilityRatingTier,
   computeAbilityHistory,
   formatAbilityDate,
+  inferContestLevel,
   parseAbilityFile,
   summarizeAbilityFile,
   vpTimestampOf
@@ -298,6 +300,65 @@ check(
   '总 Rating 不设单场上限',
   (noCapHistory.snapshots[0]?.overall ?? 0) > 2000,
   JSON.stringify(noCapHistory.snapshots[0]?.overall)
+);
+
+check(
+  '比赛等级识别',
+  inferContestLevel('2026 四川省大学生程序设计竞赛') === 'provincial' &&
+    inferContestLevel('2026 ICPC 邀请赛') === 'invitational' &&
+    inferContestLevel('2026 ICPC 区域赛沈阳站') === 'regional' &&
+    inferContestLevel('2026 ICPC World Finals') === 'final' &&
+    inferContestLevel('2026 CCPC 女生专场') === 'other' &&
+    inferContestLevel('第十二届中国大学生程序设计竞赛（乐山）') === 'regional',
+  JSON.stringify([
+    inferContestLevel('2026 四川省大学生程序设计竞赛'),
+    inferContestLevel('2026 ICPC 邀请赛'),
+    inferContestLevel('2026 ICPC 区域赛沈阳站'),
+    inferContestLevel('2026 ICPC World Finals'),
+    inferContestLevel('2026 CCPC 女生专场'),
+    inferContestLevel('第十二届中国大学生程序设计竞赛（乐山）')
+  ])
+);
+check(
+  '等级保护阈值',
+  CONTEST_LEVEL_THRESHOLDS.provincial === 2200 &&
+    CONTEST_LEVEL_THRESHOLDS.invitational === 2400 &&
+    CONTEST_LEVEL_THRESHOLDS.regional === 3200 &&
+    CONTEST_LEVEL_THRESHOLDS.final === null,
+  JSON.stringify(CONTEST_LEVEL_THRESHOLDS)
+);
+
+const protectedHistory = computeAbilityHistory([
+  {
+    recordId: 'high-1',
+    contestName: '热身赛',
+    contestDate: null,
+    createdAt: '2026-03-01T00:00:00Z',
+    meta: { version: 1, problems: [{ alias: 'A', title: 'A', difficulty: 5000, dimensions: ['math'] }] },
+    session: {
+      app: 'VP Scoreboard Simulator',
+      team: { name: '我' },
+      submissions: [{ problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 600000 }]
+    }
+  },
+  {
+    recordId: 'provincial-protected',
+    contestName: '2026 四川省大学生程序设计竞赛',
+    contestDate: null,
+    createdAt: '2026-03-02T00:00:00Z',
+    meta: { version: 1, problems: [{ alias: 'A', title: 'A', difficulty: 5000, dimensions: ['math'] }] },
+    session: {
+      app: 'VP Scoreboard Simulator',
+      team: { name: '我' },
+      submissions: [{ problem: 'A', accepted: true, pending: false, verdict: 'AC', contestTimeMs: 600000 }]
+    }
+  }
+]);
+check(
+  '省赛达到保护条件时总 Rating 不变',
+  protectedHistory.snapshots[1]?.protectedByLevel === true &&
+    protectedHistory.snapshots[1]?.overall === protectedHistory.snapshots[0]?.overall,
+  JSON.stringify(protectedHistory.snapshots.map((snapshot) => ({ level: snapshot.level, overall: snapshot.overall, protected: snapshot.protectedByLevel, performance: snapshot.performance })))
 );
 
 console.log(`\n===== 能力图逻辑：${pass} 通过 / ${fail} 失败 =====`);

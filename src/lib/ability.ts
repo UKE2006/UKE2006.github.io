@@ -31,6 +31,25 @@ export const ABILITY_DIMENSIONS = [
 
 export type AbilityDimensionId = (typeof ABILITY_DIMENSIONS)[number]['id'];
 
+export type ContestLevel = 'provincial' | 'invitational' | 'regional' | 'final' | 'other';
+
+export const CONTEST_LEVEL_LABELS: Record<ContestLevel, string> = {
+  provincial: '省赛',
+  invitational: '邀请赛',
+  regional: '区域赛',
+  final: 'Final',
+  other: '其他'
+};
+
+/** 总 Rating 保护阈值；null 表示不保护 */
+export const CONTEST_LEVEL_THRESHOLDS: Record<ContestLevel, number | null> = {
+  provincial: 2200,
+  invitational: 2400,
+  regional: 3200,
+  final: null,
+  other: null
+};
+
 const DIMENSION_IDS = new Set<string>(ABILITY_DIMENSIONS.map((dimension) => dimension.id));
 
 export const ABILITY_INITIAL_RATING = 1500;
@@ -66,6 +85,7 @@ export interface AbilityFile {
   contest?: {
     name?: string;
     date?: string;
+    level?: ContestLevel;
   };
   problems: AbilityProblemMeta[];
   raw: unknown;
@@ -86,11 +106,15 @@ export interface AbilitySnapshot {
   recordId: string;
   contestName: string;
   date: string;
+  /** 比赛等级：省赛/邀请赛/区域赛/Final/其他 */
+  level: ContestLevel;
   dimensions: Record<AbilityDimensionId, number>;
   /** 独立总 Rating：由本场表现分更新，不再取 13 维平均 */
   overall: number;
   /** 本场表现分（rating 刻度），由全部题目难度 + 实际结果反推 */
   performance: number;
+  /** 是否触发等级保护（总 Rating 不变） */
+  protectedByLevel: boolean;
   deltas: Partial<Record<AbilityDimensionId, number>>;
   solved: number;
   attempted: number;
@@ -186,6 +210,52 @@ export function abilityRatingClass(value: number): string {
   return `rating-text is-cf-${abilityRatingTier(value)}`;
 }
 
+export function normalizeContestLevel(value: unknown): ContestLevel | undefined {
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.trim().toLowerCase();
+  const aliases: Record<string, ContestLevel> = {
+    provincial: 'provincial',
+    province: 'provincial',
+    '省赛': 'provincial',
+    省级: 'provincial',
+    invitational: 'invitational',
+    invitation: 'invitational',
+    '邀请赛': 'invitational',
+    regional: 'regional',
+    region: 'regional',
+    '区域赛': 'regional',
+    final: 'final',
+    finals: 'final',
+    总决赛: 'final',
+    决赛: 'final',
+    other: 'other',
+    其他: 'other',
+    无: 'other'
+  };
+  return aliases[normalized];
+}
+
+/** 从比赛名推断等级；能力文件的 contest.level 优先 */
+export function inferContestLevel(contestName: string): ContestLevel {
+  const name = contestName.trim().toLowerCase();
+  if (/final|总决赛|决赛/.test(name)) return 'final';
+  if (/邀请赛|invitational/.test(name)) return 'invitational';
+  if (/区域赛|regional/.test(name)) return 'regional';
+  if (/女生|女赛|girls?/.test(name)) return 'other';
+  if (/省赛|省级|省大学生|大学生程序设计大赛|自治区/.test(name)) return 'provincial';
+  // 没有明确等级但属于 ICPC/CCPC 系列时，默认按区域赛处理
+  if (/icpc|ccpc|中国大学生程序设计竞赛|国际大学生程序设计竞赛/.test(name)) return 'regional';
+  return 'other';
+}
+
+export function contestLevelOf(meta: AbilityFile | null, contestName: string): ContestLevel {
+  return meta?.contest?.level ?? inferContestLevel(contestName);
+}
+
+export function contestLevelLabel(level: ContestLevel): string {
+  return CONTEST_LEVEL_LABELS[level];
+}
+
 /** 单条 VP 记录的表现分；没有能力元数据/提交记录时返回 null */
 export function computeRecordPerformance(meta: unknown, session: unknown): number | null {
   if (meta == null || session == null) return null;
@@ -248,7 +318,8 @@ export function parseAbilityFile(raw: unknown): AbilityFile {
     difficultyScale: asString(object.difficultyScale) || 'cf-800-3500',
     contest: {
       name: asString(contest.name) || undefined,
-      date: asString(contest.date) || undefined
+      date: asString(contest.date) || undefined,
+      level: normalizeContestLevel(contest.level)
     },
     problems,
     raw
@@ -386,9 +457,15 @@ export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHi
     if (!hasAttempt) continue;
 
     const performance = round(computePerformanceRating(meta, stats));
-    // 总 Rating 不设单场变化上限，也不限制上下界
-    const overallDelta = (ABILITY_OVERALL_K * (performance - overallRating)) / 400;
-    overallRating += overallDelta;
+    const level = contestLevelOf(meta, record.contestName);
+    const threshold = CONTEST_LEVEL_THRESHOLDS[level];
+    const protectedByLevel =
+      threshold != null && overallRating > threshold && performance > threshold;
+    // 省赛/邀请赛/区域赛达到保护条件时总 Rating 不变；Final 无保护
+    if (!protectedByLevel) {
+      const overallDelta = (ABILITY_OVERALL_K * (performance - overallRating)) / 400;
+      overallRating += overallDelta;
+    }
 
     for (const dimension of ABILITY_DIMENSIONS) {
       current[dimension.id] = next[dimension.id];
@@ -397,9 +474,11 @@ export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHi
       recordId: record.recordId,
       contestName: record.contestName,
       date: formatAbilityDate(record.vpAt || record.createdAt),
+      level,
       dimensions: { ...next },
       overall: round(overallRating),
       performance,
+      protectedByLevel,
       deltas,
       solved: stats.solved,
       attempted: stats.cellsByAlias.size

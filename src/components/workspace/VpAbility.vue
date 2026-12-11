@@ -59,7 +59,7 @@ const overallDelta = computed(() => {
 });
 
 const dimensions = ABILITY_DIMENSIONS;
-const RADAR = { width: 460, height: 430, cx: 230, cy: 205, radius: 132, labelRadius: 168 };
+const RADAR = { width: 560, height: 520, cx: 280, cy: 260, radius: 145, labelRadius: 200 };
 
 const radarDomain = computed(() => {
   const values = Object.values(history.value.current);
@@ -126,8 +126,10 @@ const radarLabels = computed(() =>
       id: dimension.id,
       label: dimension.label,
       x: point.x.toFixed(1),
-      y: point.y.toFixed(1),
-      anchor
+      y: Number(point.y.toFixed(1)),
+      anchor,
+      value: history.value.current[dimension.id],
+      delta: history.value.latestDeltas[dimension.id] ?? 0
     };
   })
 );
@@ -271,15 +273,6 @@ const trendChart = computed(() => {
     max
   };
 });
-
-const currentDimensionRows = computed(() =>
-  dimensions.map((dimension) => ({
-    id: dimension.id,
-    label: dimension.label,
-    value: history.value.current[dimension.id],
-    delta: history.value.latestDeltas[dimension.id] ?? 0
-  }))
-);
 
 const snapshotRows = computed(() =>
   history.value.snapshots.map((snapshot, index) => {
@@ -463,16 +456,37 @@ onMounted(loadAbility);
                   r="11"
                   @mouseenter="showRadarHover(dot.id)"
                 />
-                <text
+                <g
                   v-for="label in radarLabels"
                   :key="`label-${label.id}`"
-                  class="ability-radar__label"
-                  :x="label.x"
-                  :y="label.y"
-                  :text-anchor="label.anchor"
-                  dominant-baseline="middle"
+                  class="ability-radar__label-group"
                   @mouseenter="showRadarHover(label.id)"
-                >{{ label.label }}</text>
+                >
+                  <text
+                    class="ability-radar__label"
+                    :x="label.x"
+                    :y="label.y"
+                    :text-anchor="label.anchor"
+                    dominant-baseline="middle"
+                  >{{ label.label }}</text>
+                  <text
+                    class="ability-radar__value"
+                    :class="ratingClass(label.value)"
+                    fill="currentColor"
+                    :x="label.x"
+                    :y="label.y + 14"
+                    :text-anchor="label.anchor"
+                    dominant-baseline="middle"
+                  >{{ formatRating(label.value) }}</text>
+                  <text
+                    class="ability-radar__delta"
+                    :class="label.delta >= 0 ? 'is-up' : 'is-down'"
+                    :x="label.x"
+                    :y="label.y + 26"
+                    :text-anchor="label.anchor"
+                    dominant-baseline="middle"
+                  >{{ formatDelta(label.delta) }}</text>
+                </g>
               </svg>
               <div
                 v-if="radarHover"
@@ -532,19 +546,6 @@ onMounted(loadAbility);
             </div>
           </section>
         </div>
-
-        <section class="ability-card">
-          <div class="ability-card__head">
-            <h2>13 维能力</h2>
-          </div>
-          <div class="ability-dimensions">
-            <div v-for="row in currentDimensionRows" :key="row.id" class="ability-dimension">
-              <span>{{ row.label }}</span>
-              <strong :class="ratingClass(row.value)">{{ formatRating(row.value) }}</strong>
-              <em :class="row.delta >= 0 ? 'is-up' : 'is-down'">{{ formatDelta(row.delta) }}</em>
-            </div>
-          </div>
-        </section>
 
         <section class="ability-card">
           <div class="ability-card__head">

@@ -4409,3 +4409,36 @@ html[data-theme='dark'] .vp-card.top-3 {
   color: var(--warn);
   font-size: 10px;
 }
+
+/* 雷达图轴标签直接显示能力值与最近变化 */
+.ability-radar {
+  max-height: 560px;
+}
+
+.ability-radar__label-group {
+  cursor: help;
+}
+
+.ability-radar__value {
+  font-size: 10px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ability-radar__delta {
+  fill: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ability-radar__delta.is-up {
+  fill: #0f8a5f;
+}
+
+.ability-radar__delta.is-down {
+  fill: var(--danger, #e5484d);
+}
+
+[data-theme='dark'] .ability-radar__delta.is-up {
+  fill: #5ad19a;
+}

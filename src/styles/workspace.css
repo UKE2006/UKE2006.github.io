@@ -3318,9 +3318,21 @@ html[data-theme='dark'] .note-content code {
 
 /* 前三名：第 1 名更亮眼，第 2 名金→银，第 3 名金→铜 */
 .vp-card.top-1 {
-  border-color: #e0a800;
-  background: linear-gradient(135deg, #fff6b0 0%, #ffdf5c 28%, #ffc21f 62%, #ffe88a 100%);
-  box-shadow: 0 10px 30px rgba(224, 168, 0, 0.22), var(--shadow-sm);
+  border: 1px solid transparent;
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(255, 105, 180, 0.32), transparent 38%),
+    radial-gradient(circle at 88% 14%, rgba(255, 196, 90, 0.36), transparent 42%),
+    radial-gradient(circle at 88% 86%, rgba(64, 210, 190, 0.28), transparent 42%),
+    radial-gradient(circle at 12% 84%, rgba(122, 140, 255, 0.3), transparent 46%),
+    linear-gradient(135deg, rgba(255, 243, 250, 0.9), rgba(255, 248, 225, 0.9) 30%, rgba(226, 255, 246, 0.9) 65%, rgba(236, 239, 255, 0.92)),
+    linear-gradient(100deg, #ff8fb1, #ffc371, #7be0c3, #7aa7ff, #c084fc, #ff8fb1);
+  background-origin: padding-box, padding-box, padding-box, padding-box, padding-box, border-box;
+  background-clip: padding-box, padding-box, padding-box, padding-box, padding-box, border-box;
+  box-shadow: 0 12px 34px rgba(192, 132, 252, 0.2), 0 2px 10px rgba(122, 167, 255, 0.12), var(--shadow-sm);
+}
+
+.vp-card.top-1:hover {
+  border-color: transparent;
 }
 
 .vp-card.top-2 {
@@ -3349,9 +3361,17 @@ html[data-theme='dark'] .vp-card.medal-gold {
 }
 
 html[data-theme='dark'] .vp-card.top-1 {
-  border-color: #d4a017;
-  background: linear-gradient(135deg, #4a3500 0%, #6b4c00 35%, #8a6200 70%, #4d3700 100%);
-  box-shadow: 0 10px 30px rgba(212, 160, 23, 0.18), var(--shadow-sm);
+  border: 1px solid transparent;
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(236, 72, 153, 0.24), transparent 40%),
+    radial-gradient(circle at 88% 14%, rgba(251, 191, 36, 0.2), transparent 42%),
+    radial-gradient(circle at 88% 86%, rgba(45, 212, 191, 0.2), transparent 42%),
+    radial-gradient(circle at 12% 84%, rgba(99, 102, 241, 0.26), transparent 46%),
+    linear-gradient(135deg, rgba(35, 25, 52, 0.94), rgba(22, 30, 47, 0.94)),
+    linear-gradient(100deg, #f472b6, #fbbf24, #2dd4bf, #60a5fa, #c084fc, #f472b6);
+  background-origin: padding-box, padding-box, padding-box, padding-box, padding-box, border-box;
+  background-clip: padding-box, padding-box, padding-box, padding-box, padding-box, border-box;
+  box-shadow: 0 12px 34px rgba(139, 92, 246, 0.22), 0 2px 10px rgba(59, 130, 246, 0.12), var(--shadow-sm);
 }
 
 html[data-theme='dark'] .vp-card.top-2 {

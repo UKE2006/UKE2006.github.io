@@ -744,7 +744,7 @@ function applyImportSummary() {
     draft.value.contestName = summary.contestName;
     draft.value.contestType = summary.contestType;
     draft.value.contestDate = summary.contestDate ?? '';
-    draft.value.contestUrl = summary.contestUrl ?? '';
+    if (summary.contestUrl) draft.value.contestUrl = summary.contestUrl;
     draft.value.totalProblems = String(summary.totalProblems);
     draft.value.totalTeams = String(summary.totalTeams);
     draft.value.goldLine = String(summary.goldLine);
@@ -768,6 +768,8 @@ async function processFiles(files: File[]) {
   readingFile.value = true;
   recordError.value = '';
   let changed = false;
+  // 只有 srk / session 变化才重新推导比赛信息；只导入 ability 不能覆盖手动填写的比赛链接等字段
+  let shouldSummarize = false;
   for (const file of files) {
     try {
       const raw = await readJsonFile(file);
@@ -777,11 +779,13 @@ async function processFiles(files: File[]) {
         srkRaw.value = raw;
         srkName.value = file.name;
         changed = true;
+        shouldSummarize = true;
       } else if (kind === 'session') {
         parseSession(raw);
         sessionRaw.value = raw;
         sessionName.value = file.name;
         changed = true;
+        shouldSummarize = true;
       } else if (kind === 'ability') {
         const ability = parseAbilityFile(raw);
         abilityRaw.value = raw;
@@ -801,7 +805,7 @@ async function processFiles(files: File[]) {
       }
     }
   }
-  if (changed && srkRaw.value) applyImportSummary();
+  if (changed && shouldSummarize && srkRaw.value) applyImportSummary();
   readingFile.value = false;
 }
 

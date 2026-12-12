@@ -4462,3 +4462,26 @@ html[data-theme='dark'] .vp-card.top-3 {
 [data-theme='dark'] .ability-radar__delta.is-up {
   fill: #5ad19a;
 }
+
+/* VP 榜单：队伍表现分列 */
+.vp-table {
+  min-width: 1100px;
+}
+
+.vp-col-performance {
+  width: 64px;
+  text-align: right !important;
+}
+
+.vp-performance {
+  width: 64px;
+  text-align: right !important;
+  white-space: nowrap;
+}
+
+.vp-performance strong {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}

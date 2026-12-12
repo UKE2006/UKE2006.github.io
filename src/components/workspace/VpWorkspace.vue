@@ -14,7 +14,7 @@ import {
   summarizeImport
 } from '../../lib/vp';
 import type { VpScoreboard, VpSummary } from '../../lib/vp';
-import { parseAbilityFile, summarizeAbilityFile, dimensionLabel, abilityRatingClass, computeRecordPerformance, formatAbilityDate, vpTimestampOf } from '../../lib/ability';
+import { parseAbilityFile, summarizeAbilityFile, dimensionLabel, abilityRatingClass, computeRecordPerformance, computePerformanceFromCells, formatAbilityDate, vpTimestampOf } from '../../lib/ability';
 import type { AbilityFileSummary } from '../../lib/ability';
 
 const configured = isSupabaseConfigured;
@@ -277,24 +277,48 @@ const detailPerformance = computed(() =>
     : null
 );
 
-const detailAbilityProblems = computed(() => {
+const detailAbilityFile = computed(() => {
   const raw = detailRecord.value?.problem_meta;
-  if (!raw) return [];
-  const cells = detailProblemCells.value;
+  if (!raw) return null;
   try {
-    return parseAbilityFile(raw).problems.map((problem) => {
-      const cell = cells.get(problem.alias);
-      const outcome = cell?.solved ? 'solved' : cell && cell.tries > 0 ? 'failed' : 'untried';
-      return {
-        ...problem,
-        dimensionLabels: problem.dimensions.map((dimension) => dimensionLabel(dimension)),
-        outcome
-      };
-    });
+    return parseAbilityFile(raw);
   } catch {
-    return [];
+    return null;
   }
 });
+
+const detailAbilityProblems = computed(() => {
+  const file = detailAbilityFile.value;
+  if (!file) return [];
+  const cells = detailProblemCells.value;
+  return file.problems.map((problem) => {
+    const cell = cells.get(problem.alias);
+    const outcome = cell?.solved ? 'solved' : cell && cell.tries > 0 ? 'failed' : 'untried';
+    return {
+      ...problem,
+      dimensionLabels: problem.dimensions.map((dimension) => dimensionLabel(dimension)),
+      outcome
+    };
+  });
+});
+
+const detailRowPerformances = computed<(number | null)[]>(() => {
+  const currentBoard = board.value;
+  const file = detailAbilityFile.value;
+  if (!currentBoard || !file) return [];
+  return currentBoard.rows.map((row) => {
+    const cells = new Map<string, { solved: boolean; tries: number }>();
+    currentBoard.problems.forEach((problem, index) => {
+      const cell = row.cells[index];
+      if (cell) cells.set(problem.alias, { solved: cell.solved, tries: cell.tries });
+    });
+    return computePerformanceFromCells(file, cells);
+  });
+});
+
+function rowPerformance(index: number): number | null {
+  return detailRowPerformances.value[index] ?? null;
+}
 
 const detailProblemCells = computed(() => {
   const record = detailRecord.value;
@@ -1023,6 +1047,7 @@ function cardClass(record: VpRecord): string[] {
                   <tr>
                     <th class="vp-col-rank">#</th>
                     <th class="vp-col-team">队伍</th>
+                    <th v-if="detailAbilityFile" class="vp-col-performance">表现</th>
                     <th class="vp-col-score">过题 / 罚时</th>
                     <th v-for="problem in board.problems" :key="problem.alias" class="vp-col-problem" :title="problem.title">
                       {{ problem.alias }}
@@ -1055,6 +1080,9 @@ function cardClass(record: VpRecord): string[] {
                         <div class="vp-team-org">{{ row.organization }}</div>
                         <div v-if="row.members.length > 0" class="vp-team-members">{{ row.members.join('、') }}</div>
                       </td>
+                      <td v-if="detailAbilityFile" class="vp-performance">
+                        <strong :class="performanceClass(rowPerformance(index))">{{ formatPerformance(rowPerformance(index)) }}</strong>
+                      </td>
                       <td class="vp-score">
                         <strong>{{ row.solved }}</strong>
                         <span>{{ row.penalty }}</span>
@@ -1074,7 +1102,7 @@ function cardClass(record: VpRecord): string[] {
                       </td>
                     </tr>
                     <tr v-if="medalSeparatorAfter(index)" class="vp-medal-separator">
-                      <td :colspan="4 + board.problems.length">
+                      <td :colspan="(detailAbilityFile ? 4 : 3) + board.problems.length">
                         <span class="vp-medal-separator__line" :class="medalClass(medalSeparatorAfter(index))"></span>
                         {{ separatorLineText(index) }}
                       </td>

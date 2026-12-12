@@ -369,16 +369,16 @@ function outcomeFor(cell: { solved: boolean; tries: number } | undefined): {
  * 本场表现分：把全部题目（所有维度只算一次）按结果加权，
  * 反推一个 rating 刻度，使得在该分下对这些难度的期望得分刚好等于实际得分。
  */
-function computePerformanceRating(
+export function computePerformanceFromCells(
   meta: AbilityFile,
-  stats: ReturnType<typeof computeSessionStats>
+  cells: ReadonlyMap<string, { solved: boolean; tries: number }>
 ): number {
   const samples: { difficulty: number; weight: number; actual: number }[] = [];
   let weightSum = 0;
   let actualSum = 0;
 
   for (const problem of meta.problems) {
-    const cell = stats.cellsByAlias.get(problem.alias);
+    const cell = cells.get(problem.alias);
     const outcome = outcomeFor(cell);
     samples.push({ difficulty: problem.difficulty, ...outcome });
     weightSum += outcome.weight;
@@ -405,6 +405,13 @@ function computePerformanceRating(
     else high = middle;
   }
   return (low + high) / 2;
+}
+
+function computePerformanceRating(
+  meta: AbilityFile,
+  stats: ReturnType<typeof computeSessionStats>
+): number {
+  return computePerformanceFromCells(meta, stats.cellsByAlias);
 }
 
 /** 按时间顺序重放带能力元数据的比赛，得到每场快照和当前能力 */

@@ -72,6 +72,14 @@ const toast = ref('');
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 const records = ref<VpRecord[]>([]);
+const recordSearch = ref('');
+const recordTypeFilter = ref<'all' | ParticipationType>('all');
+const recordTypeOptions: Array<{ id: 'all' | ParticipationType; label: string }> = [
+  { id: 'all', label: '全部' },
+  { id: 'none', label: '未参加' },
+  { id: 'vp', label: '已VP' },
+  { id: 'onsite', label: '已参加' }
+];
 const detailId = ref('');
 const detailRecord = ref<VpRecord | null>(null);
 const detailLoading = ref(false);
@@ -210,6 +218,17 @@ const recordBoards = computed<Record<string, VpScoreboard | null>>(() => {
   const result: Record<string, VpScoreboard | null> = {};
   for (const record of records.value) result[record.id] = buildContestBoard(record);
   return result;
+});
+
+const filteredRecords = computed(() => {
+  const query = recordSearch.value.trim().toLowerCase();
+  return records.value.filter((record) => {
+    if (recordTypeFilter.value !== 'all' && contestTypeOf(record) !== recordTypeFilter.value) {
+      return false;
+    }
+    if (query && !record.contest_name.toLowerCase().includes(query)) return false;
+    return true;
+  });
 });
 
 const autoLineValues = computed(() => {
@@ -1069,15 +1088,42 @@ function participationClass(record: VpRecord): string {
           </div>
         </div>
 
+        <div v-if="!loading && records.length > 0" class="vp-list-filters">
+          <input
+            v-model="recordSearch"
+            class="ws-input vp-list-search"
+            type="search"
+            placeholder="搜索比赛名称"
+            aria-label="搜索比赛名称"
+          />
+          <div class="vp-type-filter" role="group" aria-label="按参赛类型筛选">
+            <button
+              v-for="option in recordTypeOptions"
+              :key="option.id"
+              class="vp-type-filter__button"
+              :class="{ 'is-active': recordTypeFilter === option.id }"
+              type="button"
+              @click="recordTypeFilter = option.id"
+            >{{ option.label }}</button>
+          </div>
+          <span v-if="recordSearch.trim() || recordTypeFilter !== 'all'" class="vp-filter-count">
+            {{ filteredRecords.length }} / {{ records.length }}
+          </span>
+        </div>
+
         <div v-if="loading" class="ws-loading">加载中…</div>
         <div v-else-if="loadError" class="ws-error">加载失败：{{ loadError }}</div>
         <div v-else-if="records.length === 0" class="ws-empty">
           <strong>还没有比赛记录</strong>
           {{ isOwner ? '点击右上角导入 .srk.json；也可以再附 .vp-session.json 或之后选择参赛队伍。' : '站主还没有添加比赛记录。' }}
         </div>
+        <div v-else-if="filteredRecords.length === 0" class="ws-empty">
+          <strong>没有匹配的比赛</strong>
+          换一个比赛名称，或者切换参赛类型。
+        </div>
 
         <div v-else class="vp-list">
-          <article v-for="record in records" :key="record.id" :class="cardClass(record)">
+          <article v-for="record in filteredRecords" :key="record.id" :class="cardClass(record)">
             <div class="vp-card-head">
               <span class="vp-type" :class="typeClass(record.contest_type)">{{ record.contest_type }}</span>
               <span class="vp-participation" :class="`is-${contestTypeOf(record)}`">{{ participationLabelOf(record) }}</span>

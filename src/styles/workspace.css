@@ -4507,3 +4507,109 @@ html[data-theme='dark'] .vp-card.top-3 {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
+
+/* 比赛参与状态 */
+.vp-participation {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.vp-participation.is-none {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.vp-participation.is-vp {
+  background: var(--accent-weak);
+  color: var(--accent-text);
+}
+
+.vp-participation.is-onsite {
+  background: #e8f8ef;
+  color: #16794b;
+}
+
+html[data-theme='dark'] .vp-participation.is-onsite {
+  background: #13281f;
+  color: #62d39a;
+}
+
+.vp-card.is-unparticipated {
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.vp-card.is-unparticipated:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+/* 选择参赛队伍 */
+.vp-team-picker {
+  display: flex;
+  flex-direction: column;
+  max-height: 55vh;
+  overflow-y: auto;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.vp-team-picker__row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.vp-team-picker__row:last-child {
+  border-bottom: 0;
+}
+
+.vp-team-picker__row:hover,
+.vp-team-picker__row.is-selected {
+  background: var(--accent-weak);
+}
+
+.vp-team-picker__rank {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.vp-team-picker__name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vp-team-picker__name small {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.vp-team-picker__score {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+}

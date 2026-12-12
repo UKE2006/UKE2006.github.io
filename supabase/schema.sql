@@ -347,6 +347,7 @@ create table if not exists public.vp_records (
   bronze_line integer check (bronze_line is null or bronze_line > 0),
   contest_url text,
   notes text not null default '',
+  selected_team_index integer,
   raw_srk jsonb not null,
   raw_session jsonb,
   problem_meta jsonb,

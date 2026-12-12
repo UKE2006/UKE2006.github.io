@@ -4,7 +4,6 @@ import { getSupabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../composables/useAuth';
 import { withBase } from '../../utils/url';
 import {
-  buildScoreboard,
   computeSessionStats,
   defaultMedalLines,
   formatPenalty,
@@ -14,8 +13,10 @@ import {
   summarizeImport
 } from '../../lib/vp';
 import type { VpScoreboard, VpSummary } from '../../lib/vp';
-import { parseAbilityFile, summarizeAbilityFile, dimensionLabel, abilityRatingClass, computeRecordPerformance, computePerformanceFromCells, performanceFieldFromSrk, formatAbilityDate, vpTimestampOf } from '../../lib/ability';
+import { parseAbilityFile, summarizeAbilityFile, dimensionLabel, abilityRatingClass, computePerformanceFromCells, performanceFieldFromSrk, formatAbilityDate, vpTimestampOf } from '../../lib/ability';
 import type { AbilityFileSummary } from '../../lib/ability';
+import { buildContestBoard, participationTypeOf, participationLabel } from '../../lib/contest';
+import type { ParticipationType } from '../../lib/contest';
 
 const configured = isSupabaseConfigured;
 const { isOwner } = useAuth();
@@ -39,6 +40,7 @@ interface VpRecord {
   bronze_line: number | null;
   contest_url: string | null;
   notes: string;
+  selected_team_index?: number | null;
   raw_srk?: unknown;
   raw_session?: unknown;
   problem_meta?: unknown;
@@ -90,8 +92,14 @@ const importPreview = ref<VpSummary | null>(null);
 const abilityPreview = ref<AbilityFileSummary | null>(null);
 const abilityError = ref('');
 const existingAbility = ref(false);
+const editingHasSession = ref(false);
 const readingFile = ref(false);
 const dragTarget = ref<'' | 'srk' | 'session' | 'ability'>('');
+
+const pickerOpen = ref(false);
+const pickerSearch = ref('');
+const pickerSaving = ref(false);
+const pickerError = ref('');
 
 const medalDraft = ref({ gold: '', silver: '', bronze: '' });
 const savingMedal = ref(false);
@@ -131,8 +139,14 @@ function errorText(error: unknown): string {
       : typeof error === 'object' && error !== null && 'message' in error
         ? String((error as { message: unknown }).message)
         : String(error);
-  if (/problem_meta|PGRST204/i.test(message)) {
+  if (/selected_team_index/i.test(message)) {
+    return '数据库还缺少 selected_team_index 列：请先在 Supabase SQL Editor 执行 supabase/migrations/20261213_contest_participation.sql';
+  }
+  if (/problem_meta/i.test(message)) {
     return '数据库还缺少 problem_meta 列：请先在 Supabase SQL Editor 执行 supabase/migrations/20261209_vp_ability_meta.sql';
+  }
+  if (/PGRST204/i.test(message)) {
+    return '数据库缺少新增列，请先执行最新的 Supabase migration';
   }
   if (/row-level security|permission denied|42501|new row violates/i.test(message)) {
     return '没有权限：请确认已用站主账号登录';
@@ -162,11 +176,25 @@ function toOptionalNumber(value: string | number, label: string): number | null 
 
 const board = computed<VpScoreboard | null>(() => {
   if (!detailRecord.value) return null;
-  try {
-    return buildScoreboard(detailRecord.value);
-  } catch {
-    return null;
-  }
+  return buildContestBoard(detailRecord.value);
+});
+
+function contestTypeOf(record: VpRecord): ParticipationType {
+  return participationTypeOf(record);
+}
+
+function isUnparticipated(record: VpRecord): boolean {
+  return contestTypeOf(record) === 'none';
+}
+
+function participationLabelOf(record: VpRecord): string {
+  return participationLabel(contestTypeOf(record));
+}
+
+const recordBoards = computed<Record<string, VpScoreboard | null>>(() => {
+  const result: Record<string, VpScoreboard | null> = {};
+  for (const record of records.value) result[record.id] = buildContestBoard(record);
+  return result;
 });
 
 const autoLineValues = computed(() => {
@@ -174,17 +202,32 @@ const autoLineValues = computed(() => {
   return defaultMedalLines(total);
 });
 
-const displayRank = computed(() => board.value?.ownRow?.rank ?? detailRecord.value?.rank ?? null);
-const displaySolved = computed(() => board.value?.ownRow?.solved ?? detailRecord.value?.solved ?? null);
-const displayPenalty = computed(() => board.value?.ownRow?.penalty ?? detailRecord.value?.penalty ?? null);
-const displayTotalTeams = computed(() => board.value?.totalTeams ?? detailRecord.value?.total_teams ?? null);
-const displayOfficialRank = computed(() => board.value?.ownRow?.officialRank ?? null);
-const displayOfficialTeams = computed(() => board.value?.officialTeams ?? null);
+const detailParticipationType = computed<ParticipationType>(() =>
+  detailRecord.value ? participationTypeOf(detailRecord.value) : 'none'
+);
+const displayRank = computed(() =>
+  detailParticipationType.value === 'none' ? null : (board.value?.ownRow?.rank ?? detailRecord.value?.rank ?? null)
+);
+const displaySolved = computed(() =>
+  detailParticipationType.value === 'none' ? null : (board.value?.ownRow?.solved ?? detailRecord.value?.solved ?? null)
+);
+const displayPenalty = computed(() =>
+  detailParticipationType.value === 'none' ? null : (board.value?.ownRow?.penalty ?? detailRecord.value?.penalty ?? null)
+);
+const displayTotalTeams = computed(() =>
+  detailParticipationType.value === 'none' ? null : (board.value?.totalTeams ?? detailRecord.value?.total_teams ?? null)
+);
+const displayOfficialRank = computed(() =>
+  detailParticipationType.value === 'none' ? null : (board.value?.ownRow?.officialRank ?? null)
+);
+const displayOfficialTeams = computed(() =>
+  detailParticipationType.value === 'none' ? null : (board.value?.officialTeams ?? null)
+);
 const displayTotalProblems = computed(
   () => board.value?.problems.length ?? detailRecord.value?.total_problems ?? null
 );
-const displayTeamName = computed(
-  () => board.value?.ownRow?.name ?? detailRecord.value?.team_name ?? ''
+const displayTeamName = computed(() =>
+  detailParticipationType.value === 'none' ? '' : (board.value?.ownRow?.name ?? detailRecord.value?.team_name ?? '')
 );
 const displayTeamOrg = computed(
   () => board.value?.ownRow?.organization ?? detailRecord.value?.team_org ?? ''
@@ -211,8 +254,17 @@ interface OfficialInfo {
 const officialInfo = computed<Record<string, OfficialInfo>>(() => {
   const result: Record<string, OfficialInfo> = {};
   for (const record of records.value) {
+    if (isUnparticipated(record)) {
+      result[record.id] = {
+        totalRank: null,
+        totalTeams: null,
+        officialRank: null,
+        officialTeams: null
+      };
+      continue;
+    }
     try {
-      const scoreboard = buildScoreboard(record);
+      const scoreboard = recordBoards.value[record.id] ?? null;
       if (scoreboard?.ownRow) {
         result[record.id] = {
           totalRank: scoreboard.ownRow.rank,
@@ -241,21 +293,39 @@ const officialInfo = computed<Record<string, OfficialInfo>>(() => {
 });
 
 function infoFor(record: VpRecord): OfficialInfo {
+  if (isUnparticipated(record)) {
+    return { totalRank: null, totalTeams: null, officialRank: null, officialTeams: null };
+  }
   return (
     officialInfo.value[record.id] ?? {
-      totalRank: record.rank,
-      totalTeams: record.total_teams,
+      totalRank: null,
+      totalTeams: null,
       officialRank: null,
       officialTeams: null
     }
   );
 }
 
+function performanceFromBoard(record: VpRecord, scoreboard: VpScoreboard | null): number | null {
+  if (isUnparticipated(record) || !scoreboard?.ownRow || record.problem_meta == null) return null;
+  try {
+    const file = parseAbilityFile(record.problem_meta);
+    const cells = new Map<string, { solved: boolean; tries: number; timeSeconds: number | null }>();
+    scoreboard.problems.forEach((problem, index) => {
+      const cell = scoreboard.ownRow?.cells[index];
+      if (cell) cells.set(problem.alias, { solved: cell.solved, tries: cell.tries, timeSeconds: cell.timeSeconds });
+    });
+    const field = record.raw_srk != null ? performanceFieldFromSrk(record.raw_srk) : null;
+    return computePerformanceFromCells(file, cells, field);
+  } catch {
+    return null;
+  }
+}
+
 const performanceInfo = computed<Record<string, number | null>>(() => {
   const result: Record<string, number | null> = {};
   for (const record of records.value) {
-    const field = record.raw_srk != null ? performanceFieldFromSrk(record.raw_srk) : null;
-    result[record.id] = computeRecordPerformance(record.problem_meta, record.raw_session, field);
+    result[record.id] = performanceFromBoard(record, recordBoards.value[record.id] ?? null);
   }
   return result;
 });
@@ -274,9 +344,7 @@ function performanceClass(value: number | null): string {
 
 const detailPerformance = computed(() => {
   const record = detailRecord.value;
-  if (!record) return null;
-  const field = record.raw_srk != null ? performanceFieldFromSrk(record.raw_srk) : null;
-  return computeRecordPerformance(record.problem_meta, record.raw_session, field);
+  return record ? performanceFromBoard(record, board.value) : null;
 });
 
 const detailAbilityFile = computed(() => {
@@ -308,6 +376,57 @@ const detailPerformanceField = computed(() => {
   const record = detailRecord.value;
   return record?.raw_srk != null ? performanceFieldFromSrk(record.raw_srk) : null;
 });
+
+const pickerRows = computed(() => {
+  const scoreboard = board.value;
+  if (!scoreboard) return [];
+  const query = pickerSearch.value.trim().toLowerCase();
+  return scoreboard.rows
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => {
+      if (!query) return true;
+      return `${row.name} ${row.organization} ${row.members.join(' ')}`.toLowerCase().includes(query);
+    })
+    .slice(0, 400);
+});
+
+function openTeamPicker() {
+  pickerSearch.value = '';
+  pickerError.value = '';
+  pickerOpen.value = true;
+}
+
+async function chooseTeam(index: number) {
+  const record = detailRecord.value;
+  const scoreboard = board.value;
+  const row = scoreboard?.rows[index];
+  if (!record || !row) return;
+  pickerSaving.value = true;
+  pickerError.value = '';
+  try {
+    const { error } = await getSupabase()
+      .from('vp_records')
+      .update({
+        selected_team_index: index,
+        team_name: row.name,
+        team_org: row.organization,
+        rank: row.rank,
+        total_teams: scoreboard.totalTeams,
+        solved: row.solved,
+        penalty: row.penalty
+      })
+      .eq('id', record.id);
+    if (error) throw error;
+    pickerOpen.value = false;
+    await loadRecords();
+    await loadDetail(record.id);
+    showToast('已选定参赛队伍');
+  } catch (error) {
+    pickerError.value = errorText(error);
+  } finally {
+    pickerSaving.value = false;
+  }
+}
 
 const detailRowPerformances = computed<(number | null)[]>(() => {
   const currentBoard = board.value;
@@ -343,10 +462,10 @@ const detailProblemCells = computed(() => {
       // fall through to scoreboard cells
     }
   }
-  const board = board.value;
-  if (board?.ownRow) {
-    board.problems.forEach((problem, index) => {
-      const cell = board.ownRow?.cells[index];
+  const currentBoard = board.value;
+  if (currentBoard?.ownRow) {
+    currentBoard.problems.forEach((problem, index) => {
+      const cell = currentBoard.ownRow?.cells[index];
       if (cell) cells.set(problem.alias, { solved: cell.solved, tries: cell.tries, timeSeconds: cell.timeSeconds });
     });
   }
@@ -459,13 +578,14 @@ function openImport() {
   abilityPreview.value = null;
   abilityError.value = '';
   existingAbility.value = false;
+  editingHasSession.value = false;
   recordError.value = '';
   recordModalOpen.value = true;
 }
 
 function openEdit(record: VpRecord) {
   editingId.value = record.id;
-  srkRaw.value = null;
+  srkRaw.value = record.raw_srk ?? null;
   sessionRaw.value = null;
   abilityRaw.value = null;
   srkName.value = '';
@@ -475,6 +595,7 @@ function openEdit(record: VpRecord) {
   abilityPreview.value = null;
   abilityError.value = '';
   existingAbility.value = Boolean(record.problem_meta);
+  editingHasSession.value = record.raw_session != null;
   draft.value = {
     contestName: record.contest_name,
     contestType: record.contest_type,
@@ -702,9 +823,12 @@ async function saveRecord() {
       notes: draft.value.notes
     };
     if (editingId.value) {
-      const updatePayload =
-        abilityRaw.value !== null ? { ...payload, problem_meta: abilityRaw.value } : payload;
-      const { error } = await supabase.from('vp_records').update(updatePayload).eq('id', editingId.value);
+      const editPayload = {
+        ...payload,
+        ...(abilityRaw.value !== null ? { problem_meta: abilityRaw.value } : {}),
+        ...(sessionRaw.value !== null ? { raw_session: sessionRaw.value } : {})
+      };
+      const { error } = await supabase.from('vp_records').update(editPayload).eq('id', editingId.value);
       if (error) throw error;
       recordModalOpen.value = false;
       await loadRecords();
@@ -726,7 +850,7 @@ async function saveRecord() {
       recordModalOpen.value = false;
       await loadRecords();
       openRecord(id);
-      showToast('VP 记录已创建');
+      showToast('比赛记录已创建');
     }
   } catch (error) {
     recordError.value = errorText(error);
@@ -736,7 +860,7 @@ async function saveRecord() {
 }
 
 async function deleteRecord(record: VpRecord) {
-  if (!window.confirm(`删除 VP 记录「${record.contest_name}」？`)) return;
+  if (!window.confirm(`删除比赛记录「${record.contest_name}」？`)) return;
   try {
     const { error } = await getSupabase().from('vp_records').delete().eq('id', record.id);
     if (error) throw error;
@@ -859,6 +983,7 @@ function typeClass(type: string): string {
 
 /** 根据正式排名和奖牌线判断卡片奖牌等级；没有奖牌则保持默认白色卡片 */
 function recordMedal(record: VpRecord): 'gold' | 'silver' | 'bronze' | null {
+  if (isUnparticipated(record)) return null;
   const info = infoFor(record);
   const rank = info.officialRank ?? record.rank;
   if (!rank) return null;
@@ -874,11 +999,19 @@ function recordMedal(record: VpRecord): 'gold' | 'silver' | 'bronze' | null {
 
 function cardClass(record: VpRecord): string[] {
   const classes = ['vp-card'];
+  if (isUnparticipated(record)) {
+    classes.push('is-unparticipated');
+    return classes;
+  }
   const medal = recordMedal(record);
   if (medal) classes.push(`medal-${medal}`);
   const officialRank = infoFor(record).officialRank;
   if (officialRank && officialRank <= 3) classes.push(`top-${officialRank}`);
   return classes;
+}
+
+function participationClass(record: VpRecord): string {
+  return `vp-participation is-${contestTypeOf(record)}`;
 }
 </script>
 
@@ -893,7 +1026,7 @@ function cardClass(record: VpRecord): string[] {
       <!-- 列表 -->
       <template v-if="!detailId">
         <div class="ws-toolbar">
-          <p class="ws-summary">{{ records.length }} 条 VP 记录</p>
+          <p class="ws-summary">{{ records.length }} 条比赛记录</p>
           <div class="ws-toolbar-right">
             <a class="btn btn--sm" :href="withBase('/vp/ability/')">能力图 →</a>
             <span v-if="!isOwner" class="ws-guest-hint">游客模式 · 登录后可创建/删除记录</span>
@@ -904,16 +1037,17 @@ function cardClass(record: VpRecord): string[] {
         <div v-if="loading" class="ws-loading">加载中…</div>
         <div v-else-if="loadError" class="ws-error">加载失败：{{ loadError }}</div>
         <div v-else-if="records.length === 0" class="ws-empty">
-          <strong>还没有 VP 记录</strong>
-          {{ isOwner ? '点击右上角导入 .srk.json（可附 .vp-session.json），会自动生成最终榜单。' : '站主还没有添加 VP 记录。' }}
+          <strong>还没有比赛记录</strong>
+          {{ isOwner ? '点击右上角导入 .srk.json；也可以再附 .vp-session.json 或之后选择参赛队伍。' : '站主还没有添加比赛记录。' }}
         </div>
 
         <div v-else class="vp-list">
           <article v-for="record in records" :key="record.id" :class="cardClass(record)">
             <div class="vp-card-head">
               <span class="vp-type" :class="typeClass(record.contest_type)">{{ record.contest_type }}</span>
+              <span class="vp-participation" :class="`is-${contestTypeOf(record)}`">{{ participationLabelOf(record) }}</span>
               <span v-if="record.contest_date" class="vp-date">比赛 {{ formatDate(record.contest_date) }}</span>
-              <span class="vp-date vp-date--vp">VP {{ formatVpDate(record) }}</span>
+              <span v-if="contestTypeOf(record) === 'vp'" class="vp-date vp-date--vp">VP {{ formatVpDate(record) }}</span>
             </div>
             <button class="vp-card-title" type="button" @click="openRecord(record.id)">{{ record.contest_name }}</button>
             <p v-if="record.team_name" class="vp-card-team">
@@ -921,15 +1055,15 @@ function cardClass(record: VpRecord): string[] {
             </p>
             <div class="vp-card-stats">
               <div class="vp-card-stats__row">
-                <span>总 <strong>#{{ infoFor(record).totalRank ?? '—' }}</strong> / {{ infoFor(record).totalTeams ?? '—' }}</span>
+                <span>总 <strong>{{ isUnparticipated(record) ? 'N/A' : `#${infoFor(record).totalRank ?? '—'}` }}</strong><template v-if="!isUnparticipated(record)"> / {{ infoFor(record).totalTeams ?? '—' }}</template></span>
                 <span>
                   正式
-                  <strong>{{ infoFor(record).officialRank ? `#${infoFor(record).officialRank}` : '—' }}</strong>
-                  <template v-if="infoFor(record).officialTeams"> / {{ infoFor(record).officialTeams }}</template>
+                  <strong>{{ isUnparticipated(record) ? 'N/A' : infoFor(record).officialRank ? `#${infoFor(record).officialRank}` : '—' }}</strong>
+                  <template v-if="!isUnparticipated(record) && infoFor(record).officialTeams"> / {{ infoFor(record).officialTeams }}</template>
                 </span>
-                <span>表现 <strong :class="performanceClass(performanceFor(record))">{{ formatPerformance(performanceFor(record)) }}</strong></span>
+                <span>表现 <strong :class="performanceClass(performanceFor(record))">{{ isUnparticipated(record) ? '—' : formatPerformance(performanceFor(record)) }}</strong></span>
               </div>
-              <div class="vp-card-stats__row">
+              <div v-if="!isUnparticipated(record)" class="vp-card-stats__row">
                 <span><strong>{{ record.solved ?? '—' }}</strong> / {{ record.total_problems ?? '—' }} 题</span>
                 <span>罚时 <strong>{{ formatPenalty(record.penalty) }}</strong></span>
               </div>
@@ -952,6 +1086,12 @@ function cardClass(record: VpRecord): string[] {
         <div class="vp-detail-top">
           <button class="btn btn--sm" type="button" @click="backToList">← 返回记录列表</button>
           <div v-if="isOwner && detailRecord" class="vp-detail-actions">
+            <button
+              v-if="!detailRecord.raw_session && board"
+              class="btn btn--sm"
+              type="button"
+              @click="openTeamPicker"
+            >{{ detailParticipationType === 'onsite' ? '更换参赛队伍' : '选择参赛队伍' }}</button>
             <button class="btn btn--sm" type="button" @click="openEdit(detailRecord)">编辑记录</button>
             <button class="btn btn--sm ws-danger-text" type="button" @click="deleteRecord(detailRecord)">删除记录</button>
           </div>
@@ -967,8 +1107,9 @@ function cardClass(record: VpRecord): string[] {
               <span class="vp-type" :class="typeClass(detailRecord.contest_type)">{{ detailRecord.contest_type }}</span>
               <h2>{{ detailRecord.contest_name }}</h2>
               <p class="vp-detail-meta">
+                <span class="vp-participation" :class="`is-${detailParticipationType}`">{{ participationLabel(detailParticipationType) }}</span>
                 <span v-if="detailRecord.contest_date">比赛 {{ formatDate(detailRecord.contest_date) }}</span>
-                <span class="vp-detail-vp-time">VP {{ formatVpDate(detailRecord) }}</span>
+                <span v-if="detailParticipationType === 'vp'" class="vp-detail-vp-time">VP {{ formatVpDate(detailRecord) }}</span>
                 <span v-if="displayTeamName">{{ displayTeamName }}<template v-if="displayTeamOrg"> · {{ displayTeamOrg }}</template></span>
                 <a v-if="detailRecord.contest_url" :href="detailRecord.contest_url" target="_blank" rel="noopener noreferrer">比赛链接 ↗</a>
               </p>
@@ -978,26 +1119,23 @@ function cardClass(record: VpRecord): string[] {
           <div class="vp-summary">
             <div class="vp-summary-item">
               <span>总排名</span>
-              <strong>#{{ displayRank ?? '—' }} <small>/ {{ displayTotalTeams ?? '—' }}</small></strong>
+              <strong>{{ detailParticipationType === 'none' ? 'N/A' : `#${displayRank ?? '—'} / ${displayTotalTeams ?? '—'}` }}</strong>
             </div>
             <div class="vp-summary-item">
               <span>正式排名</span>
-              <strong>
-                {{ displayOfficialRank ? `#${displayOfficialRank}` : '—' }}
-                <small v-if="displayOfficialTeams">/ {{ displayOfficialTeams }}</small>
-              </strong>
+              <strong>{{ detailParticipationType === 'none' ? 'N/A' : displayOfficialRank ? `#${displayOfficialRank} / ${displayOfficialTeams ?? '—'}` : '—' }}</strong>
             </div>
             <div class="vp-summary-item">
               <span>表现分</span>
-              <strong :class="performanceClass(detailPerformance)">{{ formatPerformance(detailPerformance) }}</strong>
+              <strong :class="performanceClass(detailPerformance)">{{ detailParticipationType === 'none' ? 'N/A' : formatPerformance(detailPerformance) }}</strong>
             </div>
             <div class="vp-summary-item">
               <span>通过</span>
-              <strong>{{ displaySolved ?? '—' }} <small>/ {{ displayTotalProblems ?? '—' }} 题</small></strong>
+              <strong>{{ detailParticipationType === 'none' ? 'N/A' : `${displaySolved ?? '—'} / ${displayTotalProblems ?? '—'} 题` }}</strong>
             </div>
             <div class="vp-summary-item">
               <span>罚时</span>
-              <strong>{{ formatPenalty(displayPenalty) }}</strong>
+              <strong>{{ detailParticipationType === 'none' ? 'N/A' : formatPenalty(displayPenalty) }}</strong>
             </div>
             <div class="vp-summary-item">
               <span>奖牌线</span>
@@ -1133,7 +1271,7 @@ function cardClass(record: VpRecord): string[] {
     <div v-if="recordModalOpen" class="ws-modal-backdrop" @click.self="closeRecordModal">
       <div class="ws-modal ws-modal--wide" role="dialog" aria-modal="true" @dragover.prevent @drop.prevent="onDropFiles">
         <div class="ws-modal-head">
-          <h2>{{ editingId ? '编辑 VP 记录' : '导入 / 新建 VP 记录' }}</h2>
+          <h2>{{ editingId ? '编辑比赛记录' : '导入 / 新建比赛记录' }}</h2>
           <button class="ws-modal-close" type="button" aria-label="关闭" @click="closeRecordModal">×</button>
         </div>
         <form @submit.prevent="saveRecord">
@@ -1188,7 +1326,20 @@ function cardClass(record: VpRecord): string[] {
               </p>
               <p v-else class="ws-hint">不导入文件也可以，直接手动填写下面信息即可创建记录；三个文件可以任意顺序拖入。</p>
             </template>
-            <div v-if="editingId" class="vp-import-files vp-import-files--single">
+            <div v-if="editingId" class="vp-import-files" :class="{ 'vp-import-files--single': editingHasSession }">
+              <label
+                v-if="!editingHasSession"
+                class="vp-file-box"
+                :class="{ 'is-dragging': dragTarget === 'session' }"
+                @dragenter.prevent="onDragOver('session')"
+                @dragover.prevent="onDragOver('session')"
+                @dragleave.prevent="dragTarget = ''"
+                @drop.prevent.stop="onDropFiles"
+              >
+                <span class="vp-file-box__label">补充 .vp-session.json（可选，转为已 VP）</span>
+                <input type="file" accept=".json,application/json" :disabled="readingFile" @change="onFileInput" />
+                <em>{{ sessionName || '点击选择，或把 .vp-session.json 拖到这里' }}</em>
+              </label>
               <label
                 class="vp-file-box"
                 :class="{ 'is-dragging': dragTarget === 'ability' }"
@@ -1300,6 +1451,38 @@ function cardClass(record: VpRecord): string[] {
             </button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <div v-if="pickerOpen" class="ws-modal-backdrop" @click.self="pickerOpen = false">
+      <div class="ws-modal ws-modal--wide" role="dialog" aria-modal="true">
+        <div class="ws-modal-head">
+          <h2>选择我的参赛队伍</h2>
+          <button class="ws-modal-close" type="button" aria-label="关闭" @click="pickerOpen = false">×</button>
+        </div>
+        <div class="ws-modal-body">
+          <p class="ws-hint">从本场 srk 榜单中找到你实际参加比赛时的队伍，选中后这场比赛会记为「已参加」。</p>
+          <input v-model="pickerSearch" class="ws-input" type="search" placeholder="搜索队名 / 学校 / 队员" />
+          <div class="vp-team-picker">
+            <button
+              v-for="item in pickerRows"
+              :key="item.index"
+              class="vp-team-picker__row"
+              :class="{ 'is-selected': detailRecord?.selected_team_index === item.index }"
+              type="button"
+              :disabled="pickerSaving"
+              @click="chooseTeam(item.index)"
+            >
+              <span class="vp-team-picker__rank">#{{ item.row.rank }}</span>
+              <span class="vp-team-picker__name">
+                {{ item.row.name }}
+                <small>{{ item.row.organization }}</small>
+              </span>
+              <span class="vp-team-picker__score">{{ item.row.solved }} 题 · {{ item.row.penalty }} 罚时</span>
+            </button>
+          </div>
+          <p v-if="pickerError" class="ws-error">{{ pickerError }}</p>
+        </div>
       </div>
     </div>
 

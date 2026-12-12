@@ -28,7 +28,7 @@ export const NAV = [
   { href: '/goals/', label: '目标' },
   { href: '/courses/', label: '课程' },
   { href: '/timetable/', label: '课表' },
-  { href: '/vp/', label: 'VP' },
+  { href: '/vp/', label: '比赛' },
   { href: '/notes/', label: '笔记' },
   { href: '/materials/', label: '资料' },
   { href: '/links/', label: '链接' },

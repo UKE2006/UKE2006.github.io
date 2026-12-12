@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { getSupabase, isSupabaseConfigured } from '../../lib/supabase';
 import { withBase } from '../../utils/url';
+import { buildContestBoard, syntheticSessionFromRow } from '../../lib/contest';
 import {
   ABILITY_DIMENSIONS,
   ABILITY_INITIAL_RATING,
@@ -26,6 +27,7 @@ interface AbilityRecordRow {
   problem_meta: unknown;
   raw_session: unknown;
   raw_srk: unknown;
+  selected_team_index: number | null;
 }
 
 const configured = isSupabaseConfigured;
@@ -35,17 +37,37 @@ const rows = ref<AbilityRecordRow[]>([]);
 
 const history = computed(() => {
   const inputs = rows.value
-    .filter((row) => row.problem_meta && row.raw_session)
-    .map((row) => ({
-      recordId: row.id,
-      contestName: row.contest_name,
-      contestDate: null,
-      createdAt: row.created_at,
-      vpAt: vpTimestampOf(row.raw_session, row.created_at),
-      meta: row.problem_meta,
-      session: row.raw_session,
-      rawSrk: row.raw_srk
-    }));
+    .filter((row) => {
+      if (!row.problem_meta) return false;
+      return row.raw_session != null || row.selected_team_index != null;
+    })
+    .map((row) => {
+      let session = row.raw_session;
+      let vpAt = vpTimestampOf(row.raw_session, row.created_at);
+      let rawSrk = row.raw_srk;
+
+      if (session == null && row.selected_team_index != null) {
+        const board = buildContestBoard(row);
+        const selectedRow = board?.rows[row.selected_team_index];
+        if (!board || !selectedRow) return null;
+        session = syntheticSessionFromRow(board, selectedRow);
+        rawSrk = board.rows.length > 0 ? row.raw_srk : null;
+        vpAt = row.contest_date ?? row.created_at;
+      }
+      if (session == null) return null;
+
+      return {
+        recordId: row.id,
+        contestName: row.contest_name,
+        contestDate: null,
+        createdAt: row.created_at,
+        vpAt,
+        meta: row.problem_meta,
+        session,
+        rawSrk
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item != null);
   return computeAbilityHistory(inputs);
 });
 
@@ -392,10 +414,10 @@ onMounted(loadAbility);
       <div class="ability-page-head">
         <div>
           <p class="ws-subtitle">
-            由带题目元数据的 VP 记录累计而成；没有能力元数据的旧记录不会影响这里。
+            由已 VP 或已参加、且带题目元数据的比赛累计而成；未参加的比赛不计入。
           </p>
         </div>
-        <a class="btn btn--sm" :href="withBase('/vp/')">← 返回 VP 记录</a>
+        <a class="btn btn--sm" :href="withBase('/vp/')">← 返回比赛</a>
       </div>
 
       <div v-if="coveredCount === 0" class="ws-empty ability-empty">

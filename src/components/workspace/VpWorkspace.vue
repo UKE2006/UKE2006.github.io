@@ -179,6 +179,21 @@ const board = computed<VpScoreboard | null>(() => {
   return buildContestBoard(detailRecord.value);
 });
 
+const boardSearch = ref('');
+
+const filteredBoardRows = computed(() => {
+  const rows = board.value?.rows ?? [];
+  const query = boardSearch.value.trim().toLowerCase();
+  if (!query) return rows;
+  return rows.filter((row) =>
+    `${row.name} ${row.organization} ${row.members.join(' ')}`.toLowerCase().includes(query)
+  );
+});
+
+function boardRowIndex(row: VpScoreboard['rows'][number]): number {
+  return board.value?.rows.indexOf(row) ?? -1;
+}
+
 function contestTypeOf(record: VpRecord): ParticipationType {
   return participationTypeOf(record);
 }
@@ -503,6 +518,7 @@ async function loadRecords() {
 
 async function loadDetail(id: string) {
   if (!configured) return;
+  boardSearch.value = '';
   detailLoading.value = true;
   detailError.value = '';
   try {
@@ -1185,7 +1201,17 @@ function participationClass(record: VpRecord): string {
                   打星队伍不参与奖牌，奖牌线按正式队伍排名计算。
                 </p>
               </div>
-              <button v-if="board.ownRow" class="btn btn--sm" type="button" @click="scrollToOwn">定位我的队伍</button>
+              <div class="vp-board-tools">
+                <input
+                  v-model="boardSearch"
+                  class="ws-input vp-board-search"
+                  type="search"
+                  placeholder="筛选队名 / 学校 / 队员"
+                  aria-label="筛选队伍"
+                />
+                <span v-if="boardSearch.trim()" class="vp-board-count">{{ filteredBoardRows.length }} 支</span>
+                <button v-if="board.ownRow" class="btn btn--sm" type="button" @click="scrollToOwn">定位我的队伍</button>
+              </div>
             </div>
 
             <div class="vp-table-scroll">
@@ -1202,7 +1228,7 @@ function participationClass(record: VpRecord): string {
                   </tr>
                 </thead>
                 <tbody>
-                  <template v-for="(row, index) in board.rows" :key="`${row.rank}-${row.name}-${index}`">
+                  <template v-for="row in filteredBoardRows" :key="`${row.rank}-${row.name}-${boardRowIndex(row)}`">
                     <tr
                       :id="row.own ? 'vp-own-row' : undefined"
                       class="vp-row"
@@ -1228,7 +1254,7 @@ function participationClass(record: VpRecord): string {
                         <div v-if="row.members.length > 0" class="vp-team-members">{{ row.members.join('、') }}</div>
                       </td>
                       <td v-if="detailAbilityFile" class="vp-performance">
-                        <strong :class="performanceClass(rowPerformance(index))">{{ formatPerformance(rowPerformance(index)) }}</strong>
+                        <strong :class="performanceClass(rowPerformance(boardRowIndex(row)))">{{ formatPerformance(rowPerformance(boardRowIndex(row))) }}</strong>
                       </td>
                       <td class="vp-score">
                         <strong>{{ row.solved }}</strong>
@@ -1248,13 +1274,16 @@ function participationClass(record: VpRecord): string {
                         <template v-else-if="cell.result">{{ triesText(cell) }}</template>
                       </td>
                     </tr>
-                    <tr v-if="medalSeparatorAfter(index)" class="vp-medal-separator">
+                    <tr v-if="medalSeparatorAfter(boardRowIndex(row))" class="vp-medal-separator">
                       <td :colspan="(detailAbilityFile ? 4 : 3) + board.problems.length">
-                        <span class="vp-medal-separator__line" :class="medalClass(medalSeparatorAfter(index))"></span>
-                        {{ separatorLineText(index) }}
+                        <span class="vp-medal-separator__line" :class="medalClass(medalSeparatorAfter(boardRowIndex(row)))"></span>
+                        {{ separatorLineText(boardRowIndex(row)) }}
                       </td>
                     </tr>
                   </template>
+                  <tr v-if="filteredBoardRows.length === 0">
+                    <td :colspan="(detailAbilityFile ? 4 : 3) + board.problems.length" class="vp-table-empty">没有匹配的队伍</td>
+                  </tr>
                 </tbody>
               </table>
             </div>

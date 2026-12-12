@@ -25,6 +25,7 @@ interface AbilityRecordRow {
   created_at: string;
   problem_meta: unknown;
   raw_session: unknown;
+  raw_srk: unknown;
 }
 
 const configured = isSupabaseConfigured;
@@ -42,7 +43,8 @@ const history = computed(() => {
       createdAt: row.created_at,
       vpAt: vpTimestampOf(row.raw_session, row.created_at),
       meta: row.problem_meta,
-      session: row.raw_session
+      session: row.raw_session,
+      rawSrk: row.raw_srk
     }));
   return computeAbilityHistory(inputs);
 });
@@ -578,9 +580,9 @@ onMounted(loadAbility);
         <p class="ability-formula">
           自建评分模型（不是官方 XCPC Rating）：总 Rating 由每场表现分单独更新，K={{ ABILITY_OVERALL_K }}，不设单场上限；
           13 维雷达每维初始 {{ ABILITY_INITIAL_RATING }} 分、K={{ ABILITY_K }}，同样不设单场上限。
-          表现分逐题计算贡献后汇总：每题权重 {{ SOLVED_WEIGHT }}；通过题按题内用时扣最多 12%、
-          错题次数按难度递减惩罚（从简单题 0.10/次到难题 0.02/次）；尝试未过和未提交均为 0，不额外扣分。
-          不直接用总罚时惩罚，避免多做题反被总罚时拖累。只有成功解析
+          表现分逐题计算后按难度加权汇总（题目权重 1→2.5）；通过题把本题用时、错题次数
+          与同题正式 AC 队伍的平均值比较：低于平均收 4% 基础惩罚，高于平均按超出比例惩罚。
+          尝试未过和未提交均为 0，不额外扣分；不直接用总罚时惩罚，避免多做题反被总罚时拖累。只有成功解析
           <code>.vp-ability.json</code> 的比赛参与计算。总 Rating 保护：省赛 ≥ 2200、邀请赛 ≥ 2400、区域赛 ≥ 3200，
           且当前总 Rating 与本场表现分都高于阈值时不变；Final 不设保护。
         </p>

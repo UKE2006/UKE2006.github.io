@@ -13,6 +13,7 @@ import {
   SOLVED_WEIGHT,
   UNATTEMPTED_WEIGHT,
   abilityRatingTier,
+  buildPerformanceField,
   computeAbilityHistory,
   computePerformanceFromCells,
   formatAbilityDate,
@@ -406,6 +407,42 @@ check(
     wrongPenaltyPerAttempt(2000) > wrongPenaltyPerAttempt(3000),
   JSON.stringify([wrongPenaltyPerAttempt(800), wrongPenaltyPerAttempt(2000), wrongPenaltyPerAttempt(3000), wrongPenaltyPerAttempt(3500)])
 );
+
+// 场均基准：同题正式 AC 队伍的平均用时 / 平均错题次数
+const fieldMeta = parseAbilityFile({
+  version: 1,
+  problems: [{ alias: 'A', title: 'A', difficulty: 1600, dimensions: ['math'] }]
+});
+const field = buildPerformanceField(
+  [{ alias: 'A' }],
+  [
+    { official: true, cells: [{ solved: true, tries: 2, timeSeconds: 1000 }] },
+    { official: true, cells: [{ solved: true, tries: 1, timeSeconds: 2000 }] }
+  ]
+);
+const fastFieldPerf = computePerformanceFromCells(
+  fieldMeta,
+  new Map([['A', { solved: true, tries: 1, timeSeconds: 500 }]]),
+  field
+);
+const slowFieldPerf = computePerformanceFromCells(
+  fieldMeta,
+  new Map([['A', { solved: true, tries: 1, timeSeconds: 2500 }]]),
+  field
+);
+check('低于同题平均用时表现分更高', fastFieldPerf > slowFieldPerf, JSON.stringify({ fastFieldPerf, slowFieldPerf }));
+
+const cleanFieldPerf = computePerformanceFromCells(
+  fieldMeta,
+  new Map([['A', { solved: true, tries: 1, timeSeconds: 1000 }]]),
+  field
+);
+const messyFieldPerf = computePerformanceFromCells(
+  fieldMeta,
+  new Map([['A', { solved: true, tries: 5, timeSeconds: 1000 }]]),
+  field
+);
+check('高于同题平均错题次数表现分更低', cleanFieldPerf > messyFieldPerf, JSON.stringify({ cleanFieldPerf, messyFieldPerf }));
 
 console.log(`\n===== 能力图逻辑：${pass} 通过 / ${fail} 失败 =====`);
 process.exit(fail ? 1 : 0);

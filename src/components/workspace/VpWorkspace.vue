@@ -14,7 +14,7 @@ import {
   summarizeImport
 } from '../../lib/vp';
 import type { VpScoreboard, VpSummary } from '../../lib/vp';
-import { parseAbilityFile, summarizeAbilityFile, dimensionLabel, abilityRatingClass, computeRecordPerformance, computePerformanceFromCells, formatAbilityDate, vpTimestampOf } from '../../lib/ability';
+import { parseAbilityFile, summarizeAbilityFile, dimensionLabel, abilityRatingClass, computeRecordPerformance, computePerformanceFromCells, performanceFieldFromSrk, formatAbilityDate, vpTimestampOf } from '../../lib/ability';
 import type { AbilityFileSummary } from '../../lib/ability';
 
 const configured = isSupabaseConfigured;
@@ -254,7 +254,8 @@ function infoFor(record: VpRecord): OfficialInfo {
 const performanceInfo = computed<Record<string, number | null>>(() => {
   const result: Record<string, number | null> = {};
   for (const record of records.value) {
-    result[record.id] = computeRecordPerformance(record.problem_meta, record.raw_session);
+    const field = record.raw_srk != null ? performanceFieldFromSrk(record.raw_srk) : null;
+    result[record.id] = computeRecordPerformance(record.problem_meta, record.raw_session, field);
   }
   return result;
 });
@@ -271,11 +272,12 @@ function performanceClass(value: number | null): string {
   return value == null ? '' : abilityRatingClass(value);
 }
 
-const detailPerformance = computed(() =>
-  detailRecord.value
-    ? computeRecordPerformance(detailRecord.value.problem_meta, detailRecord.value.raw_session)
-    : null
-);
+const detailPerformance = computed(() => {
+  const record = detailRecord.value;
+  if (!record) return null;
+  const field = record.raw_srk != null ? performanceFieldFromSrk(record.raw_srk) : null;
+  return computeRecordPerformance(record.problem_meta, record.raw_session, field);
+});
 
 const detailAbilityFile = computed(() => {
   const raw = detailRecord.value?.problem_meta;
@@ -302,6 +304,11 @@ const detailAbilityProblems = computed(() => {
   });
 });
 
+const detailPerformanceField = computed(() => {
+  const record = detailRecord.value;
+  return record?.raw_srk != null ? performanceFieldFromSrk(record.raw_srk) : null;
+});
+
 const detailRowPerformances = computed<(number | null)[]>(() => {
   const currentBoard = board.value;
   const file = detailAbilityFile.value;
@@ -312,7 +319,7 @@ const detailRowPerformances = computed<(number | null)[]>(() => {
       const cell = row.cells[index];
       if (cell) cells.set(problem.alias, { solved: cell.solved, tries: cell.tries, timeSeconds: cell.timeSeconds });
     });
-    return computePerformanceFromCells(file, cells);
+    return computePerformanceFromCells(file, cells, detailPerformanceField.value);
   });
 });
 

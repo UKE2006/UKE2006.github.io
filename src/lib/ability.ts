@@ -11,7 +11,7 @@
  * - 每场每个维度按题目权重计算平均 surprise，再乘 K；不设单场变化上限
  */
 
-import { computeSessionStats } from './vp.ts';
+import { buildScoreboard, computeSessionStats } from './vp.ts';
 
 export const ABILITY_DIMENSIONS = [
   { id: 'geometry', label: '计算几何' },
@@ -76,13 +76,94 @@ const HARDEST_WRONG_PENALTY = 0.02;
 export const WRONG_ATTEMPT_PENALTY = 0.06;
 export const MAX_WRONG_ATTEMPT_PENALTY = 0.4;
 
-/** 单次错提交惩罚：最简单 0.1 → 最难 0.02，按难度线性插值 */
+/** 难度越高，单题在表现分里的权重越大：1.0 → 2.5 */
+const PERFORMANCE_WEIGHT_SLOPE = 1.5;
+/** 低于同题平均时保留的基础惩罚比例 */
+const BASE_RELATIVE_PENALTY = 0.04;
+const TIME_PENALTY_WEIGHT = 0.12;
+const WRONG_PENALTY_WEIGHT = 0.28;
+const WRONG_DIFFICULTY_REDUCTION = 0.3;
+
+/** 单次错提交惩罚：最简单 0.1 → 最难 0.02，按难度线性插值（无赛场平均数据时回退） */
 export function wrongPenaltyPerAttempt(difficulty: number): number {
   const hardness = Math.max(
     0,
     Math.min(1, (difficulty - EASIEST_DIFFICULTY) / (HARDEST_DIFFICULTY - EASIEST_DIFFICULTY))
   );
   return EASIEST_WRONG_PENALTY + (HARDEST_WRONG_PENALTY - EASIEST_WRONG_PENALTY) * hardness;
+}
+
+export interface PerformanceField {
+  /** 同一道题、所有正式 AC 队伍的平均用时（秒） */
+  avgTime: Map<string, number>;
+  /** 同一道题、所有正式 AC 队伍的平均错提交次数 */
+  avgWrong: Map<string, number>;
+}
+
+interface PerformanceFieldRow {
+  official: boolean;
+  cells: Array<{ solved: boolean; tries: number; timeSeconds: number | null } | null | undefined>;
+}
+
+/** 从榜单统计每道题的正式队伍平均用时 / 平均错题次数 */
+export function buildPerformanceField(
+  problems: ReadonlyArray<{ alias: string }>,
+  rows: ReadonlyArray<PerformanceFieldRow>
+): PerformanceField {
+  const avgTime = new Map<string, number>();
+  const avgWrong = new Map<string, number>();
+
+  problems.forEach((problem, index) => {
+    let timeSum = 0;
+    let timeCount = 0;
+    let wrongSum = 0;
+    let wrongCount = 0;
+    for (const row of rows) {
+      if (!row.official) continue;
+      const cell = row.cells[index];
+      if (!cell?.solved) continue;
+      if (cell.timeSeconds != null && cell.timeSeconds > 0) {
+        timeSum += cell.timeSeconds;
+        timeCount += 1;
+      }
+      wrongSum += Math.max(0, cell.tries - 1);
+      wrongCount += 1;
+    }
+    if (timeCount > 0) avgTime.set(problem.alias, timeSum / timeCount);
+    if (wrongCount > 0) avgWrong.set(problem.alias, wrongSum / wrongCount);
+  });
+
+  return { avgTime, avgWrong };
+}
+
+/** 从 raw_srk 计算场均数据；没有榜单时返回 null */
+export function performanceFieldFromSrk(rawSrk: unknown): PerformanceField | null {
+  if (rawSrk == null) return null;
+  try {
+    const board = buildScoreboard({
+      raw_srk: rawSrk,
+      raw_session: null,
+      gold_line: null,
+      silver_line: null,
+      bronze_line: null
+    });
+    if (!board) return null;
+    return buildPerformanceField(board.problems, board.rows);
+  } catch {
+    return null;
+  }
+}
+
+function performanceProblemWeight(difficulty: number): number {
+  const hardness = Math.max(
+    0,
+    Math.min(1, (difficulty - EASIEST_DIFFICULTY) / (HARDEST_DIFFICULTY - EASIEST_DIFFICULTY))
+  );
+  return 1 + PERFORMANCE_WEIGHT_SLOPE * hardness;
+}
+
+function relativePenalty(ratio: number): number {
+  return Math.max(BASE_RELATIVE_PENALTY * ratio, ratio - 1);
 }
 
 export const DIFFICULTY_MIN = 400;
@@ -118,6 +199,8 @@ export interface AbilityContestInput {
   vpAt?: string;
   meta: unknown;
   session: unknown;
+  /** 可选：原始 srk，用于计算同题正式队伍平均用时/错题次数 */
+  rawSrk?: unknown;
 }
 
 export interface AbilitySnapshot {
@@ -275,13 +358,17 @@ export function contestLevelLabel(level: ContestLevel): string {
 }
 
 /** 单条 VP 记录的表现分；没有能力元数据/提交记录时返回 null */
-export function computeRecordPerformance(meta: unknown, session: unknown): number | null {
+export function computeRecordPerformance(
+  meta: unknown,
+  session: unknown,
+  field: PerformanceField | null = null
+): number | null {
   if (meta == null || session == null) return null;
   try {
     const file = parseAbilityFile(meta);
     const stats = computeSessionStats(session);
     if (stats.cellsByAlias.size === 0) return null;
-    return round(computePerformanceRating(file, stats));
+    return round(computePerformanceRating(file, stats, field));
   } catch {
     return null;
   }
@@ -383,35 +470,54 @@ function outcomeFor(cell: { solved: boolean; tries: number } | undefined): {
   return { actual: 0, weight: FAILED_WEIGHT };
 }
 
-/** 表现分专用的单题质量：难题错题惩罚更小，并通过本题用时体现罚时 */
+/** 表现分专用的单题质量：难题错题惩罚更小，并相对同题平均水平计算用时/错题惩罚 */
 function performanceOutcomeFor(
   cell: { solved: boolean; tries: number; timeSeconds?: number | null } | undefined,
-  difficulty: number
-): { actual: number; weight: number } {
-  if (!cell) return { actual: 0, weight: UNATTEMPTED_WEIGHT };
+  difficulty: number,
+  field: PerformanceField | null,
+  alias: string
+): number {
+  if (!cell || !cell.solved) return 0;
 
   const hardness = Math.max(
     0,
     Math.min(1, (difficulty - EASIEST_DIFFICULTY) / (HARDEST_DIFFICULTY - EASIEST_DIFFICULTY))
   );
 
-  // 尝试过但没做出来：本场贡献为 0，不额外扣分
-  if (!cell.solved) {
-    return { actual: 0, weight: FAILED_WEIGHT };
+  if (field) {
+    const avgTime = field.avgTime.get(alias);
+    const avgWrong = field.avgWrong.get(alias);
+    const wrongCount = Math.max(0, cell.tries - 1);
+
+    const timeRatio =
+      avgTime && avgTime > 0 && cell.timeSeconds != null ? cell.timeSeconds / avgTime : 1;
+    const wrongRatio =
+      avgWrong == null
+        ? 1
+        : avgWrong > 0
+          ? wrongCount / avgWrong
+          : wrongCount > 0
+            ? wrongCount + 1
+            : 1;
+
+    const timePenalty = TIME_PENALTY_WEIGHT * relativePenalty(timeRatio);
+    const wrongPenalty =
+      WRONG_PENALTY_WEIGHT *
+      relativePenalty(wrongRatio) *
+      (1 - WRONG_DIFFICULTY_REDUCTION * hardness);
+
+    return Math.max(0.4, 1 - timePenalty - wrongPenalty);
   }
 
+  // 没有榜单场均数据时回退到固定难度惩罚
   const failures = Math.max(0, cell.tries - 1);
   const wrongUnit = wrongPenaltyPerAttempt(difficulty);
   const wrongPenalty = Math.min(MAX_WRONG_ATTEMPT_PENALTY, failures * wrongUnit);
-
   const timeSeconds = cell.timeSeconds ?? 0;
   const timeRatio = Math.max(0, Math.min(1, timeSeconds / DEFAULT_CONTEST_SECONDS));
   const timePenalty = MAX_TIME_PENALTY * timeRatio * (1 - TIME_HARDNESS_REDUCTION * hardness);
 
-  return {
-    actual: Math.max(0.4, 1 - wrongPenalty - timePenalty),
-    weight: SOLVED_WEIGHT
-  };
+  return Math.max(0.4, 1 - wrongPenalty - timePenalty);
 }
 
 /**
@@ -420,7 +526,8 @@ function performanceOutcomeFor(
  */
 export function computePerformanceFromCells(
   meta: AbilityFile,
-  cells: ReadonlyMap<string, { solved: boolean; tries: number; timeSeconds?: number | null }>
+  cells: ReadonlyMap<string, { solved: boolean; tries: number; timeSeconds?: number | null }>,
+  field: PerformanceField | null = null
 ): number {
   const samples: { difficulty: number; weight: number; actual: number }[] = [];
   let weightSum = 0;
@@ -428,10 +535,11 @@ export function computePerformanceFromCells(
 
   for (const problem of meta.problems) {
     const cell = cells.get(problem.alias);
-    const outcome = performanceOutcomeFor(cell, problem.difficulty);
-    samples.push({ difficulty: problem.difficulty, ...outcome });
-    weightSum += outcome.weight;
-    actualSum += outcome.weight * outcome.actual;
+    const weight = performanceProblemWeight(problem.difficulty);
+    const actual = performanceOutcomeFor(cell, problem.difficulty, field, problem.alias);
+    samples.push({ difficulty: problem.difficulty, weight, actual });
+    weightSum += weight;
+    actualSum += weight * actual;
   }
   if (weightSum <= 0) return ABILITY_INITIAL_RATING;
 
@@ -458,9 +566,10 @@ export function computePerformanceFromCells(
 
 function computePerformanceRating(
   meta: AbilityFile,
-  stats: ReturnType<typeof computeSessionStats>
+  stats: ReturnType<typeof computeSessionStats>,
+  field: PerformanceField | null = null
 ): number {
-  return computePerformanceFromCells(meta, stats.cellsByAlias);
+  return computePerformanceFromCells(meta, stats.cellsByAlias, field);
 }
 
 /** 按时间顺序重放带能力元数据的比赛，得到每场快照和当前能力 */
@@ -512,7 +621,13 @@ export function computeAbilityHistory(records: AbilityContestInput[]): AbilityHi
 
     if (!hasAttempt) continue;
 
-    const performance = round(computePerformanceRating(meta, stats));
+    const performance = round(
+      computePerformanceRating(
+        meta,
+        stats,
+        record.rawSrk != null ? performanceFieldFromSrk(record.rawSrk) : null
+      )
+    );
     const level = contestLevelOf(meta, record.contestName);
     const threshold = CONTEST_LEVEL_THRESHOLDS[level];
     const protectedByLevel =

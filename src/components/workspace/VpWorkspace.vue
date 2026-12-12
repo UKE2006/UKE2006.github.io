@@ -314,6 +314,8 @@ const detailRowPerformances = computed<(number | null)[]>(() => {
   const file = detailAbilityFile.value;
   if (!currentBoard || !file) return [];
   return currentBoard.rows.map((row) => {
+    // 自己的汇总和卡片以 session 提交记录计算，榜单行保持一致
+    if (row.own && detailPerformance.value != null) return detailPerformance.value;
     const cells = new Map<string, { solved: boolean; tries: number; timeSeconds: number | null }>();
     currentBoard.problems.forEach((problem, index) => {
       const cell = row.cells[index];

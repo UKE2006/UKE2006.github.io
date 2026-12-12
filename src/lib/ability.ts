@@ -65,39 +65,19 @@ export const SOLVED_WEIGHT = 1;
 export const FAILED_WEIGHT = 1;
 export const UNATTEMPTED_WEIGHT = 1;
 
-/** 表现分里单题质量的时间惩罚参数：按本场总时长归一化，多做题不会因总罚时变高而被额外惩罚 */
-const DEFAULT_CONTEST_SECONDS = 5 * 60 * 60;
-const MAX_TIME_PENALTY = 0.12;
-const TIME_HARDNESS_REDUCTION = 0.35;
 const EASIEST_DIFFICULTY = 800;
 const HARDEST_DIFFICULTY = 3500;
-const EASIEST_WRONG_PENALTY = 0.1;
-const HARDEST_WRONG_PENALTY = 0.02;
 export const WRONG_ATTEMPT_PENALTY = 0.06;
 export const MAX_WRONG_ATTEMPT_PENALTY = 0.4;
 
 /** 难度越高，单题在表现分里的权重越大：1.0 → 2.5 */
 const PERFORMANCE_WEIGHT_SLOPE = 1.5;
-/** 低于同题平均时保留的基础惩罚比例 */
-const BASE_RELATIVE_PENALTY = 0.04;
-const TIME_PENALTY_WEIGHT = 0.12;
-const WRONG_PENALTY_WEIGHT = 0.28;
-const WRONG_DIFFICULTY_REDUCTION = 0.3;
-
-/** 单次错提交惩罚：最简单 0.1 → 最难 0.02，按难度线性插值（无赛场平均数据时回退） */
-export function wrongPenaltyPerAttempt(difficulty: number): number {
-  const hardness = Math.max(
-    0,
-    Math.min(1, (difficulty - EASIEST_DIFFICULTY) / (HARDEST_DIFFICULTY - EASIEST_DIFFICULTY))
-  );
-  return EASIEST_WRONG_PENALTY + (HARDEST_WRONG_PENALTY - EASIEST_WRONG_PENALTY) * hardness;
-}
+/** 每题罚时 x = 20 × 错次 + AC 分钟；惩罚 = k × max(0.04x, x - 同题平均罚时) */
+const PERFORMANCE_PENALTY_K = 0.004;
 
 export interface PerformanceField {
-  /** 同一道题、所有正式 AC 队伍的平均用时（秒） */
-  avgTime: Map<string, number>;
-  /** 同一道题、所有正式 AC 队伍的平均错提交次数 */
-  avgWrong: Map<string, number>;
+  /** 同一道题、所有正式 AC 队伍的平均罚时（分钟）：平均(20×错次 + AC 时间) */
+  avgPenalty: Map<string, number>;
 }
 
 interface PerformanceFieldRow {
@@ -105,35 +85,27 @@ interface PerformanceFieldRow {
   cells: Array<{ solved: boolean; tries: number; timeSeconds: number | null } | null | undefined>;
 }
 
-/** 从榜单统计每道题的正式队伍平均用时 / 平均错题次数 */
+/** 从榜单统计每道题的正式 AC 队伍平均罚时 */
 export function buildPerformanceField(
   problems: ReadonlyArray<{ alias: string }>,
   rows: ReadonlyArray<PerformanceFieldRow>
 ): PerformanceField {
-  const avgTime = new Map<string, number>();
-  const avgWrong = new Map<string, number>();
+  const avgPenalty = new Map<string, number>();
 
   problems.forEach((problem, index) => {
-    let timeSum = 0;
-    let timeCount = 0;
-    let wrongSum = 0;
-    let wrongCount = 0;
+    let sum = 0;
+    let count = 0;
     for (const row of rows) {
       if (!row.official) continue;
       const cell = row.cells[index];
       if (!cell?.solved) continue;
-      if (cell.timeSeconds != null && cell.timeSeconds > 0) {
-        timeSum += cell.timeSeconds;
-        timeCount += 1;
-      }
-      wrongSum += Math.max(0, cell.tries - 1);
-      wrongCount += 1;
+      sum += 20 * Math.max(0, cell.tries - 1) + (cell.timeSeconds ?? 0) / 60;
+      count += 1;
     }
-    if (timeCount > 0) avgTime.set(problem.alias, timeSum / timeCount);
-    if (wrongCount > 0) avgWrong.set(problem.alias, wrongSum / wrongCount);
+    if (count > 0) avgPenalty.set(problem.alias, sum / count);
   });
 
-  return { avgTime, avgWrong };
+  return { avgPenalty };
 }
 
 /** 从 raw_srk 计算场均数据；没有榜单时返回 null */
@@ -160,10 +132,6 @@ function performanceProblemWeight(difficulty: number): number {
     Math.min(1, (difficulty - EASIEST_DIFFICULTY) / (HARDEST_DIFFICULTY - EASIEST_DIFFICULTY))
   );
   return 1 + PERFORMANCE_WEIGHT_SLOPE * hardness;
-}
-
-function relativePenalty(ratio: number): number {
-  return Math.max(BASE_RELATIVE_PENALTY * ratio, ratio - 1);
 }
 
 export const DIFFICULTY_MIN = 400;
@@ -473,51 +441,18 @@ function outcomeFor(cell: { solved: boolean; tries: number } | undefined): {
 /** 表现分专用的单题质量：难题错题惩罚更小，并相对同题平均水平计算用时/错题惩罚 */
 function performanceOutcomeFor(
   cell: { solved: boolean; tries: number; timeSeconds?: number | null } | undefined,
-  difficulty: number,
   field: PerformanceField | null,
   alias: string
 ): number {
   if (!cell || !cell.solved) return 0;
 
-  const hardness = Math.max(
-    0,
-    Math.min(1, (difficulty - EASIEST_DIFFICULTY) / (HARDEST_DIFFICULTY - EASIEST_DIFFICULTY))
-  );
+  // 本题罚时 = 20 × 错提交次数 + AC 时间（分钟）
+  const penaltyMinutes = 20 * Math.max(0, cell.tries - 1) + (cell.timeSeconds ?? 0) / 60;
+  const average = field?.avgPenalty.get(alias);
+  const excess = average != null ? Math.max(0, penaltyMinutes - average) : 0;
+  const penalty = PERFORMANCE_PENALTY_K * Math.max(0.04 * penaltyMinutes, excess);
 
-  if (field) {
-    const avgTime = field.avgTime.get(alias);
-    const avgWrong = field.avgWrong.get(alias);
-    const wrongCount = Math.max(0, cell.tries - 1);
-
-    const timeRatio =
-      avgTime && avgTime > 0 && cell.timeSeconds != null ? cell.timeSeconds / avgTime : 1;
-    const wrongRatio =
-      avgWrong == null
-        ? 1
-        : avgWrong > 0
-          ? wrongCount / avgWrong
-          : wrongCount > 0
-            ? wrongCount + 1
-            : 1;
-
-    const timePenalty = TIME_PENALTY_WEIGHT * relativePenalty(timeRatio);
-    const wrongPenalty =
-      WRONG_PENALTY_WEIGHT *
-      relativePenalty(wrongRatio) *
-      (1 - WRONG_DIFFICULTY_REDUCTION * hardness);
-
-    return Math.max(0.4, 1 - timePenalty - wrongPenalty);
-  }
-
-  // 没有榜单场均数据时回退到固定难度惩罚
-  const failures = Math.max(0, cell.tries - 1);
-  const wrongUnit = wrongPenaltyPerAttempt(difficulty);
-  const wrongPenalty = Math.min(MAX_WRONG_ATTEMPT_PENALTY, failures * wrongUnit);
-  const timeSeconds = cell.timeSeconds ?? 0;
-  const timeRatio = Math.max(0, Math.min(1, timeSeconds / DEFAULT_CONTEST_SECONDS));
-  const timePenalty = MAX_TIME_PENALTY * timeRatio * (1 - TIME_HARDNESS_REDUCTION * hardness);
-
-  return Math.max(0.4, 1 - wrongPenalty - timePenalty);
+  return Math.max(0.4, 1 - penalty);
 }
 
 /**
@@ -536,7 +471,7 @@ export function computePerformanceFromCells(
   for (const problem of meta.problems) {
     const cell = cells.get(problem.alias);
     const weight = performanceProblemWeight(problem.difficulty);
-    const actual = performanceOutcomeFor(cell, problem.difficulty, field, problem.alias);
+    const actual = performanceOutcomeFor(cell, field, problem.alias);
     samples.push({ difficulty: problem.difficulty, weight, actual });
     weightSum += weight;
     actualSum += weight * actual;

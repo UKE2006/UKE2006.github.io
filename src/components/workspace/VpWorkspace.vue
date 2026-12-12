@@ -4,6 +4,8 @@ import { getSupabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../composables/useAuth';
 import { withBase } from '../../utils/url';
 import {
+  CONTEST_TYPE_OPTIONS,
+  contestTypeLabel,
   computeSessionStats,
   defaultMedalLines,
   formatPenalty,
@@ -12,7 +14,7 @@ import {
   parseSrk,
   summarizeImport
 } from '../../lib/vp';
-import type { VpScoreboard, VpSummary } from '../../lib/vp';
+import type { ContestType, VpScoreboard, VpSummary } from '../../lib/vp';
 import { parseAbilityFile, summarizeAbilityFile, dimensionLabel, abilityRatingClass, computePerformanceFromCells, performanceFieldFromSrk, formatAbilityDate, vpTimestampOf } from '../../lib/ability';
 import type { AbilityFileSummary } from '../../lib/ability';
 import { buildContestBoard, participationTypeOf, participationLabel } from '../../lib/contest';
@@ -26,7 +28,7 @@ const LIST_FIELDS = '*';
 interface VpRecord {
   id: string;
   contest_name: string;
-  contest_type: 'ICPC' | 'CCPC' | 'other';
+  contest_type: ContestType;
   contest_date: string | null;
   team_name: string | null;
   team_org: string | null;
@@ -50,7 +52,7 @@ interface VpRecord {
 
 interface RecordDraft {
   contestName: string;
-  contestType: 'ICPC' | 'CCPC' | 'other';
+  contestType: ContestType;
   contestDate: string;
   teamName: string;
   teamOrg: string;
@@ -1036,7 +1038,16 @@ function medalClass(medal: 'gold' | 'silver' | 'bronze' | null): string {
 }
 
 function typeClass(type: string): string {
-  return type === 'ICPC' ? 'is-icpc' : type === 'CCPC' ? 'is-ccpc' : 'is-other';
+  const classes: Record<string, string> = {
+    ICPC: 'is-icpc',
+    CCPC: 'is-ccpc',
+    邀请赛: 'is-invitational',
+    省赛: 'is-provincial',
+    女赛: 'is-ladies',
+    校赛: 'is-school',
+    other: 'is-other'
+  };
+  return classes[type] ?? 'is-other';
 }
 
 /** 根据正式排名和奖牌线判断卡片奖牌等级；没有奖牌则保持默认白色卡片 */
@@ -1129,7 +1140,7 @@ function participationClass(record: VpRecord): string {
         <div v-else class="vp-list">
           <article v-for="record in filteredRecords" :key="record.id" :class="cardClass(record)">
             <div class="vp-card-head">
-              <span class="vp-type" :class="typeClass(record.contest_type)">{{ record.contest_type }}</span>
+              <span class="vp-type" :class="typeClass(record.contest_type)">{{ contestTypeLabel(record.contest_type) }}</span>
               <span class="vp-participation" :class="`is-${contestTypeOf(record)}`">{{ participationLabelOf(record) }}</span>
               <span v-if="record.contest_date" class="vp-date">比赛 {{ formatDate(record.contest_date) }}</span>
               <span v-if="contestTypeOf(record) === 'vp'" class="vp-date vp-date--vp">VP {{ formatVpDate(record) }}</span>
@@ -1189,7 +1200,7 @@ function participationClass(record: VpRecord): string {
         <template v-else>
           <header class="vp-detail-head">
             <div class="vp-detail-title">
-              <span class="vp-type" :class="typeClass(detailRecord.contest_type)">{{ detailRecord.contest_type }}</span>
+              <span class="vp-type" :class="typeClass(detailRecord.contest_type)">{{ contestTypeLabel(detailRecord.contest_type) }}</span>
               <h2>{{ detailRecord.contest_name }}</h2>
               <p class="vp-detail-meta">
                 <span class="vp-participation" :class="`is-${detailParticipationType}`">{{ participationLabel(detailParticipationType) }}</span>
@@ -1468,9 +1479,9 @@ function participationClass(record: VpRecord): string {
               <div class="ws-field">
                 <label for="vp-type">比赛类型</label>
                 <select id="vp-type" v-model="draft.contestType" class="ws-select">
-                  <option value="ICPC">ICPC</option>
-                  <option value="CCPC">CCPC</option>
-                  <option value="other">其他</option>
+                  <option v-for="option in CONTEST_TYPE_OPTIONS" :key="option.value" :value="option.value">
+                    {{ option.label }}
+                  </option>
                 </select>
               </div>
             </div>

@@ -51,9 +51,26 @@ export interface VpScoreboard {
   ownRow: VpScoreboardRow | null;
 }
 
+export const CONTEST_TYPES = ['ICPC', 'CCPC', '邀请赛', '省赛', '女赛', '校赛', 'other'] as const;
+export type ContestType = (typeof CONTEST_TYPES)[number];
+
+export const CONTEST_TYPE_OPTIONS: ReadonlyArray<{ value: ContestType; label: string }> = [
+  { value: 'ICPC', label: 'ICPC' },
+  { value: 'CCPC', label: 'CCPC' },
+  { value: '邀请赛', label: '邀请赛' },
+  { value: '省赛', label: '省赛' },
+  { value: '女赛', label: '女赛' },
+  { value: '校赛', label: '校赛' },
+  { value: 'other', label: '其他' }
+];
+
+export function contestTypeLabel(type: string): string {
+  return type === 'other' ? '其他' : type;
+}
+
 export interface VpRecordFields {
   contest_name: string;
-  contest_type: 'ICPC' | 'CCPC' | 'other';
+  contest_type: ContestType;
   contest_date: string | null;
   team_name: string | null;
   team_org: string | null;
@@ -73,7 +90,7 @@ export interface VpRecordFields {
 
 export interface VpSummary {
   contestName: string;
-  contestType: 'ICPC' | 'CCPC' | 'other';
+  contestType: ContestType;
   contestDate: string | null;
   contestUrl: string | null;
   totalProblems: number;
@@ -130,7 +147,13 @@ export function titleText(value: unknown): string {
   return '';
 }
 
-export function inferContestType(name: string): 'ICPC' | 'CCPC' | 'other' {
+export function inferContestType(name: string): ContestType {
+  if (/女生|女赛|女子|女队/i.test(name)) return '女赛';
+  if (/邀请赛|invitational/i.test(name)) return '邀请赛';
+  if (/校赛|校内|校园/i.test(name)) return '校赛';
+  if (/大学生程序设计(竞赛|大赛)/i.test(name) || /省赛|省级/.test(name)) {
+    if (!/ICPC|CCPC|国际大学生程序设计竞赛/i.test(name)) return '省赛';
+  }
   if (/CCPC|中国大学生程序设计竞赛/i.test(name)) return 'CCPC';
   if (/ICPC|国际大学生程序设计竞赛/i.test(name)) return 'ICPC';
   return 'other';
@@ -205,7 +228,7 @@ export function medalLabel(medal: 'gold' | 'silver' | 'bronze' | null): string {
 
 export interface ParsedSrk {
   contestName: string;
-  contestType: 'ICPC' | 'CCPC' | 'other';
+  contestType: ContestType;
   contestDate: string | null;
   contestUrl: string | null;
   problems: SrkProblem[];

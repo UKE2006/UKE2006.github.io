@@ -1,4 +1,4 @@
-/**
+﻿/**
  * VP 核心逻辑自测（使用 D:\project 下的示例文件）
  * 用法：node tools/test-vp.mjs
  * 可用环境变量 SRK_FILE / SESSION_FILE 指定其他示例文件。
@@ -45,7 +45,7 @@ const sessionRaw = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
 
 const parsed = parseSrk(srkRaw);
 check('解析比赛名', parsed.contestName.includes('中国大学生程序设计竞赛'), parsed.contestName);
-check('推断比赛类型为 CCPC', parsed.contestType === 'CCPC', parsed.contestType);
+check('推断比赛类型为女赛', parsed.contestType === '女赛', parsed.contestType);
 check('比赛日期', parsed.contestDate === '2025-10-26', parsed.contestDate);
 check('题目数 12', parsed.problems.length === 12, String(parsed.problems.length));
 check('队伍数 194', parsed.rows.length === 194, String(parsed.rows.length));
@@ -278,4 +278,5 @@ check(
 
 console.log(`\n===== VP 核心逻辑：${pass} 通过 / ${fail} 失败 =====`);
 process.exit(fail ? 1 : 0);
+
 

@@ -4723,3 +4723,44 @@ html[data-theme='dark'] .vp-participation.is-onsite {
     flex: 1;
   }
 }
+
+/* 比赛类型徽章 */
+.vp-type.is-invitational {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
+.vp-type.is-provincial {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.vp-type.is-ladies {
+  background: #fce7f3;
+  color: #be185d;
+}
+
+.vp-type.is-school {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+html[data-theme='dark'] .vp-type.is-invitational {
+  background: #2e1a47;
+  color: #d8b4fe;
+}
+
+html[data-theme='dark'] .vp-type.is-provincial {
+  background: #0b2e42;
+  color: #7dd3fc;
+}
+
+html[data-theme='dark'] .vp-type.is-ladies {
+  background: #3b1228;
+  color: #f9a8d4;
+}
+
+html[data-theme='dark'] .vp-type.is-school {
+  background: #1e293b;
+  color: #cbd5e1;
+}

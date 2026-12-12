@@ -1,4 +1,4 @@
--- =====================================================================
+﻿-- =====================================================================
 -- 个人工作区 · Supabase 初始化脚本
 --
 -- 使用步骤：
@@ -333,7 +333,7 @@ create trigger course_adjustments_touch
 create table if not exists public.vp_records (
   id uuid primary key default gen_random_uuid(),
   contest_name text not null check (length(btrim(contest_name)) > 0),
-  contest_type text not null default 'ICPC' check (contest_type in ('ICPC', 'CCPC', 'other')),
+  contest_type text not null default 'ICPC' check (contest_type in ('ICPC', 'CCPC', '邀请赛', '省赛', '女赛', '校赛', 'other')),
   contest_date date,
   team_name text,
   team_org text,
@@ -545,3 +545,4 @@ create policy "workspace owner write storage" on storage.objects
 insert into public.app_owners (email, note)
 values ('OWNER_EMAIL_HERE', 'owner')
 on conflict (email) do nothing;
+

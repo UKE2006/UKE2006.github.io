@@ -69,9 +69,21 @@ export const UNATTEMPTED_WEIGHT = 1;
 const DEFAULT_CONTEST_SECONDS = 5 * 60 * 60;
 const MAX_TIME_PENALTY = 0.12;
 const TIME_HARDNESS_REDUCTION = 0.35;
-const WRONG_HARDNESS_REDUCTION = 0.55;
+const EASIEST_DIFFICULTY = 800;
+const HARDEST_DIFFICULTY = 3500;
+const EASIEST_WRONG_PENALTY = 0.1;
+const HARDEST_WRONG_PENALTY = 0.02;
 export const WRONG_ATTEMPT_PENALTY = 0.06;
 export const MAX_WRONG_ATTEMPT_PENALTY = 0.4;
+
+/** 单次错提交惩罚：最简单 0.1 → 最难 0.02，按难度线性插值 */
+export function wrongPenaltyPerAttempt(difficulty: number): number {
+  const hardness = Math.max(
+    0,
+    Math.min(1, (difficulty - EASIEST_DIFFICULTY) / (HARDEST_DIFFICULTY - EASIEST_DIFFICULTY))
+  );
+  return EASIEST_WRONG_PENALTY + (HARDEST_WRONG_PENALTY - EASIEST_WRONG_PENALTY) * hardness;
+}
 
 export const DIFFICULTY_MIN = 400;
 export const DIFFICULTY_MAX = 5000;
@@ -378,8 +390,10 @@ function performanceOutcomeFor(
 ): { actual: number; weight: number } {
   if (!cell) return { actual: 0, weight: UNATTEMPTED_WEIGHT };
 
-  const hardness = Math.max(0, Math.min(1, (difficulty - 800) / (3200 - 800)));
-  const hardnessFactor = 1 - WRONG_HARDNESS_REDUCTION * hardness;
+  const hardness = Math.max(
+    0,
+    Math.min(1, (difficulty - EASIEST_DIFFICULTY) / (HARDEST_DIFFICULTY - EASIEST_DIFFICULTY))
+  );
 
   // 尝试过但没做出来：本场贡献为 0，不额外扣分
   if (!cell.solved) {
@@ -387,9 +401,8 @@ function performanceOutcomeFor(
   }
 
   const failures = Math.max(0, cell.tries - 1);
-  const wrongUnit = WRONG_ATTEMPT_PENALTY * hardnessFactor;
-  const maxWrong = MAX_WRONG_ATTEMPT_PENALTY * hardnessFactor;
-  const wrongPenalty = Math.min(maxWrong, failures * wrongUnit);
+  const wrongUnit = wrongPenaltyPerAttempt(difficulty);
+  const wrongPenalty = Math.min(MAX_WRONG_ATTEMPT_PENALTY, failures * wrongUnit);
 
   const timeSeconds = cell.timeSeconds ?? 0;
   const timeRatio = Math.max(0, Math.min(1, timeSeconds / DEFAULT_CONTEST_SECONDS));

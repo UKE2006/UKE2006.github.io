@@ -17,6 +17,7 @@ import {
   computePerformanceFromCells,
   formatAbilityDate,
   inferContestLevel,
+  wrongPenaltyPerAttempt,
   parseAbilityFile,
   summarizeAbilityFile,
   vpTimestampOf
@@ -398,6 +399,13 @@ const attemptedFailedPerf = computePerformanceFromCells(
   ])
 );
 check('尝试未过不产生额外负贡献', attemptedFailedPerf === cleanFailedPerf, JSON.stringify({ cleanFailedPerf, attemptedFailedPerf }));
+check(
+  '错提交惩罚从简单 0.1 到困难 0.02',
+  Math.abs(wrongPenaltyPerAttempt(800) - 0.1) < 1e-9 &&
+    Math.abs(wrongPenaltyPerAttempt(3500) - 0.02) < 1e-9 &&
+    wrongPenaltyPerAttempt(2000) > wrongPenaltyPerAttempt(3000),
+  JSON.stringify([wrongPenaltyPerAttempt(800), wrongPenaltyPerAttempt(2000), wrongPenaltyPerAttempt(3000), wrongPenaltyPerAttempt(3500)])
+);
 
 console.log(`\n===== 能力图逻辑：${pass} 通过 / ${fail} 失败 =====`);
 process.exit(fail ? 1 : 0);

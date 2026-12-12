@@ -471,13 +471,19 @@ onMounted(loadAbility);
                   >{{ label.label }}</text>
                   <text
                     class="ability-radar__value"
-                    :class="ratingClass(label.value)"
-                    fill="currentColor"
+                    :class="label.value >= 3000 ? '' : ratingClass(label.value)"
+                    :fill="label.value >= 3000 ? undefined : 'currentColor'"
                     :x="label.x"
                     :y="label.y + 14"
                     :text-anchor="label.anchor"
                     dominant-baseline="middle"
-                  >{{ formatRating(label.value) }}</text>
+                  >
+                    <template v-if="label.value >= 3000">
+                      <tspan class="ability-radar__legendary-first">{{ formatRating(label.value).slice(0, 1) }}</tspan>
+                      <tspan class="ability-radar__legendary-rest">{{ formatRating(label.value).slice(1) }}</tspan>
+                    </template>
+                    <template v-else>{{ formatRating(label.value) }}</template>
+                  </text>
                   <text
                     class="ability-radar__delta"
                     :class="label.delta >= 0 ? 'is-up' : 'is-down'"

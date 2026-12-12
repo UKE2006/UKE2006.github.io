@@ -4311,10 +4311,15 @@ html[data-theme='dark'] .vp-card.top-3 {
 }
 
 .rating-text.is-cf-legendary {
-  background: linear-gradient(90deg, #111827 0%, #e11d48 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  display: inline-block;
+  color: #e11d48;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+}
+
+.rating-text.is-cf-legendary::first-letter {
+  color: #111827;
 }
 
 [data-theme='dark'] .rating-text.is-cf-gray {
@@ -4346,10 +4351,27 @@ html[data-theme='dark'] .vp-card.top-3 {
 }
 
 [data-theme='dark'] .rating-text.is-cf-legendary {
-  background: linear-gradient(90deg, #e5e7eb 0%, #ef4444 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #fb7185;
+}
+
+[data-theme='dark'] .rating-text.is-cf-legendary::first-letter {
+  color: #f9fafb;
+}
+
+.ability-radar__legendary-first {
+  fill: #111827;
+}
+
+.ability-radar__legendary-rest {
+  fill: #e11d48;
+}
+
+[data-theme='dark'] .ability-radar__legendary-first {
+  fill: #f9fafb;
+}
+
+[data-theme='dark'] .ability-radar__legendary-rest {
+  fill: #fb7185;
 }
 
 /* 总 Rating + 表现分布局 */

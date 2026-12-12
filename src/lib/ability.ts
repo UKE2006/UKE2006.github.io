@@ -381,13 +381,9 @@ function performanceOutcomeFor(
   const hardness = Math.max(0, Math.min(1, (difficulty - 800) / (3200 - 800)));
   const hardnessFactor = 1 - WRONG_HARDNESS_REDUCTION * hardness;
 
-  // 尝试过但没做出来：按自己的尝试次数产生负贡献；难题惩罚同样更小
+  // 尝试过但没做出来：本场贡献为 0，不额外扣分
   if (!cell.solved) {
-    const failedUnit = 0.02 * hardnessFactor;
-    return {
-      actual: -Math.min(0.2, cell.tries * failedUnit),
-      weight: FAILED_WEIGHT
-    };
+    return { actual: 0, weight: FAILED_WEIGHT };
   }
 
   const failures = Math.max(0, cell.tries - 1);

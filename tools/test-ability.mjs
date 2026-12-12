@@ -397,7 +397,7 @@ const attemptedFailedPerf = computePerformanceFromCells(
     ['B', { solved: false, tries: 5, timeSeconds: null }]
   ])
 );
-check('尝试未过比完全没提交表现分更低', attemptedFailedPerf < cleanFailedPerf, JSON.stringify({ cleanFailedPerf, attemptedFailedPerf }));
+check('尝试未过不产生额外负贡献', attemptedFailedPerf === cleanFailedPerf, JSON.stringify({ cleanFailedPerf, attemptedFailedPerf }));
 
 console.log(`\n===== 能力图逻辑：${pass} 通过 / ${fail} 失败 =====`);
 process.exit(fail ? 1 : 0);

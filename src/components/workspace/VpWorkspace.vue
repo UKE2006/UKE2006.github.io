@@ -491,6 +491,15 @@ const detailProblemCells = computed(() => {
 /* 数据加载 / 路由                                                     */
 /* ------------------------------------------------------------------ */
 
+function sortTimeOf(record: VpRecord): string {
+  // VP 过的比赛按实际 VP 时间；未 VP（未参加 / 已参加）按比赛时间
+  if (participationTypeOf(record) === 'vp') {
+    return vpTimestampOf(record.raw_session, record.created_at);
+  }
+  if (record.contest_date) return `${record.contest_date}T00:00:00`;
+  return record.created_at;
+}
+
 async function loadRecords() {
   if (!configured) {
     loading.value = false;
@@ -503,9 +512,9 @@ async function loadRecords() {
     if (error) throw error;
     const rows = (data ?? []) as VpRecord[];
     rows.sort((a, b) => {
-      const vpA = vpTimeOf(a);
-      const vpB = vpTimeOf(b);
-      if (vpA !== vpB) return vpB.localeCompare(vpA);
+      const timeA = sortTimeOf(a);
+      const timeB = sortTimeOf(b);
+      if (timeA !== timeB) return timeB.localeCompare(timeA);
       return b.created_at.localeCompare(a.created_at);
     });
     records.value = rows;

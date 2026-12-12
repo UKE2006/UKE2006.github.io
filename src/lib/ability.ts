@@ -64,6 +64,12 @@ const PERFORMANCE_MAX = 4500;
 export const SOLVED_WEIGHT = 1;
 export const FAILED_WEIGHT = 1;
 export const UNATTEMPTED_WEIGHT = 1;
+
+/** 表现分里单题质量的时间惩罚参数：按本场总时长归一化，多做题不会因总罚时变高而被额外惩罚 */
+const DEFAULT_CONTEST_SECONDS = 5 * 60 * 60;
+const MAX_TIME_PENALTY = 0.12;
+const TIME_HARDNESS_REDUCTION = 0.35;
+const WRONG_HARDNESS_REDUCTION = 0.55;
 export const WRONG_ATTEMPT_PENALTY = 0.06;
 export const MAX_WRONG_ATTEMPT_PENALTY = 0.4;
 
@@ -365,13 +371,47 @@ function outcomeFor(cell: { solved: boolean; tries: number } | undefined): {
   return { actual: 0, weight: FAILED_WEIGHT };
 }
 
+/** 表现分专用的单题质量：难题错题惩罚更小，并通过本题用时体现罚时 */
+function performanceOutcomeFor(
+  cell: { solved: boolean; tries: number; timeSeconds?: number | null } | undefined,
+  difficulty: number
+): { actual: number; weight: number } {
+  if (!cell) return { actual: 0, weight: UNATTEMPTED_WEIGHT };
+
+  const hardness = Math.max(0, Math.min(1, (difficulty - 800) / (3200 - 800)));
+  const hardnessFactor = 1 - WRONG_HARDNESS_REDUCTION * hardness;
+
+  // 尝试过但没做出来：按自己的尝试次数产生负贡献；难题惩罚同样更小
+  if (!cell.solved) {
+    const failedUnit = 0.02 * hardnessFactor;
+    return {
+      actual: -Math.min(0.2, cell.tries * failedUnit),
+      weight: FAILED_WEIGHT
+    };
+  }
+
+  const failures = Math.max(0, cell.tries - 1);
+  const wrongUnit = WRONG_ATTEMPT_PENALTY * hardnessFactor;
+  const maxWrong = MAX_WRONG_ATTEMPT_PENALTY * hardnessFactor;
+  const wrongPenalty = Math.min(maxWrong, failures * wrongUnit);
+
+  const timeSeconds = cell.timeSeconds ?? 0;
+  const timeRatio = Math.max(0, Math.min(1, timeSeconds / DEFAULT_CONTEST_SECONDS));
+  const timePenalty = MAX_TIME_PENALTY * timeRatio * (1 - TIME_HARDNESS_REDUCTION * hardness);
+
+  return {
+    actual: Math.max(0.4, 1 - wrongPenalty - timePenalty),
+    weight: SOLVED_WEIGHT
+  };
+}
+
 /**
  * 本场表现分：把全部题目（所有维度只算一次）按结果加权，
  * 反推一个 rating 刻度，使得在该分下对这些难度的期望得分刚好等于实际得分。
  */
 export function computePerformanceFromCells(
   meta: AbilityFile,
-  cells: ReadonlyMap<string, { solved: boolean; tries: number }>
+  cells: ReadonlyMap<string, { solved: boolean; tries: number; timeSeconds?: number | null }>
 ): number {
   const samples: { difficulty: number; weight: number; actual: number }[] = [];
   let weightSum = 0;
@@ -379,7 +419,7 @@ export function computePerformanceFromCells(
 
   for (const problem of meta.problems) {
     const cell = cells.get(problem.alias);
-    const outcome = outcomeFor(cell);
+    const outcome = performanceOutcomeFor(cell, problem.difficulty);
     samples.push({ difficulty: problem.difficulty, ...outcome });
     weightSum += outcome.weight;
     actualSum += outcome.weight * outcome.actual;

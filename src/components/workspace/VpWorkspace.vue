@@ -307,10 +307,10 @@ const detailRowPerformances = computed<(number | null)[]>(() => {
   const file = detailAbilityFile.value;
   if (!currentBoard || !file) return [];
   return currentBoard.rows.map((row) => {
-    const cells = new Map<string, { solved: boolean; tries: number }>();
+    const cells = new Map<string, { solved: boolean; tries: number; timeSeconds: number | null }>();
     currentBoard.problems.forEach((problem, index) => {
       const cell = row.cells[index];
-      if (cell) cells.set(problem.alias, { solved: cell.solved, tries: cell.tries });
+      if (cell) cells.set(problem.alias, { solved: cell.solved, tries: cell.tries, timeSeconds: cell.timeSeconds });
     });
     return computePerformanceFromCells(file, cells);
   });
@@ -322,12 +322,12 @@ function rowPerformance(index: number): number | null {
 
 const detailProblemCells = computed(() => {
   const record = detailRecord.value;
-  const cells = new Map<string, { solved: boolean; tries: number }>();
+  const cells = new Map<string, { solved: boolean; tries: number; timeSeconds: number | null }>();
   if (record?.raw_session) {
     try {
       const stats = computeSessionStats(record.raw_session);
       for (const [alias, cell] of stats.cellsByAlias) {
-        cells.set(alias, { solved: cell.solved, tries: cell.tries });
+        cells.set(alias, { solved: cell.solved, tries: cell.tries, timeSeconds: cell.timeSeconds });
       }
       return cells;
     } catch {
@@ -338,7 +338,7 @@ const detailProblemCells = computed(() => {
   if (board?.ownRow) {
     board.problems.forEach((problem, index) => {
       const cell = board.ownRow?.cells[index];
-      if (cell) cells.set(problem.alias, { solved: cell.solved, tries: cell.tries });
+      if (cell) cells.set(problem.alias, { solved: cell.solved, tries: cell.tries, timeSeconds: cell.timeSeconds });
     });
   }
   return cells;

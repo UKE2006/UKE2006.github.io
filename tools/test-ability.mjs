@@ -14,6 +14,7 @@ import {
   UNATTEMPTED_WEIGHT,
   abilityRatingTier,
   computeAbilityHistory,
+  computePerformanceFromCells,
   formatAbilityDate,
   inferContestLevel,
   parseAbilityFile,
@@ -360,6 +361,43 @@ check(
     protectedHistory.snapshots[1]?.overall === protectedHistory.snapshots[0]?.overall,
   JSON.stringify(protectedHistory.snapshots.map((snapshot) => ({ level: snapshot.level, overall: snapshot.overall, protected: snapshot.protectedByLevel, performance: snapshot.performance })))
 );
+
+// 表现分逐题贡献：同题量下，用时更长 / 尝试失败次数更多应该更低
+const perfMeta = parseAbilityFile({
+  version: 1,
+  problems: [
+    { alias: 'A', title: 'A', difficulty: 1600, dimensions: ['math'] },
+    { alias: 'B', title: 'B', difficulty: 1800, dimensions: ['math'] }
+  ]
+});
+const fastPerf = computePerformanceFromCells(
+  perfMeta,
+  new Map([
+    ['A', { solved: true, tries: 1, timeSeconds: 600 }],
+    ['B', { solved: true, tries: 1, timeSeconds: 1200 }]
+  ])
+);
+const slowPerf = computePerformanceFromCells(
+  perfMeta,
+  new Map([
+    ['A', { solved: true, tries: 1, timeSeconds: 8000 }],
+    ['B', { solved: true, tries: 1, timeSeconds: 16000 }]
+  ])
+);
+check('同题量下用时更长表现分更低', fastPerf > slowPerf, JSON.stringify({ fastPerf, slowPerf }));
+
+const cleanFailedPerf = computePerformanceFromCells(
+  perfMeta,
+  new Map([['A', { solved: true, tries: 1, timeSeconds: 600 }]])
+);
+const attemptedFailedPerf = computePerformanceFromCells(
+  perfMeta,
+  new Map([
+    ['A', { solved: true, tries: 1, timeSeconds: 600 }],
+    ['B', { solved: false, tries: 5, timeSeconds: null }]
+  ])
+);
+check('尝试未过比完全没提交表现分更低', attemptedFailedPerf < cleanFailedPerf, JSON.stringify({ cleanFailedPerf, attemptedFailedPerf }));
 
 console.log(`\n===== 能力图逻辑：${pass} 通过 / ${fail} 失败 =====`);
 process.exit(fail ? 1 : 0);

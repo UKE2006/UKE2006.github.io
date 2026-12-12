@@ -349,6 +349,16 @@ function performanceFor(record: VpRecord): number | null {
   return performanceInfo.value[record.id] ?? null;
 }
 
+function solvedFor(record: VpRecord): number | null {
+  const own = recordBoards.value[record.id]?.ownRow;
+  return own?.solved ?? record.solved;
+}
+
+function penaltyFor(record: VpRecord): number | null {
+  const own = recordBoards.value[record.id]?.ownRow;
+  return own?.penalty ?? record.penalty;
+}
+
 function formatPerformance(value: number | null): string {
   return value == null ? '—' : String(Math.round(value));
 }
@@ -1089,8 +1099,8 @@ function participationClass(record: VpRecord): string {
                 <span>表现 <strong :class="performanceClass(performanceFor(record))">{{ isUnparticipated(record) ? '—' : formatPerformance(performanceFor(record)) }}</strong></span>
               </div>
               <div v-if="!isUnparticipated(record)" class="vp-card-stats__row">
-                <span><strong>{{ record.solved ?? '—' }}</strong> / {{ record.total_problems ?? '—' }} 题</span>
-                <span>罚时 <strong>{{ formatPenalty(record.penalty) }}</strong></span>
+                <span><strong>{{ solvedFor(record) ?? '—' }}</strong> / {{ record.total_problems ?? '—' }} 题</span>
+                <span>罚时 <strong>{{ formatPenalty(penaltyFor(record)) }}</strong></span>
               </div>
             </div>
             <p v-if="record.notes" class="vp-card-notes">{{ record.notes }}</p>

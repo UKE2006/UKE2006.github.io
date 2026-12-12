@@ -235,5 +235,47 @@ console.log(
     `${summary.ownRow?.solved} 题，罚时 ${summary.ownRow?.penalty}，` +
     `${medalLabel(summary.ownRow?.medal ?? null) || '无奖牌'}`
 );
+
+// 时间单位：srk score.time 可能是 s / ms / min
+const timeSrk = {
+  type: 'general',
+  contest: { title: '时间单位测试' },
+  problems: [{ alias: 'A', title: 'A' }],
+  rows: [
+    {
+      user: { name: '毫秒队', organization: 'X', official: true },
+      score: { value: 1, time: [72782000, 'ms'] },
+      statuses: [{ result: 'AC', tries: 1, time: [600, 's'] }]
+    },
+    {
+      user: { name: '分钟队', organization: 'Y', official: true },
+      score: { value: 1, time: [1260, 'min'] },
+      statuses: [{ result: 'AC', tries: 1, time: [600, 's'] }]
+    }
+  ]
+};
+const timeBoard = buildScoreboard({
+  raw_srk: timeSrk,
+  raw_session: null,
+  gold_line: null,
+  silver_line: null,
+  bronze_line: null
+});
+check(
+  'srk score.time 的 ms 单位正确换算',
+  timeBoard.rows.find((row) => row.name === '毫秒队')?.penalty === 1213,
+  String(timeBoard.rows.find((row) => row.name === '毫秒队')?.penalty)
+);
+check(
+  'srk score.time 的 min 单位正确保留',
+  timeBoard.rows.find((row) => row.name === '分钟队')?.penalty === 1260,
+  String(timeBoard.rows.find((row) => row.name === '分钟队')?.penalty)
+);
+check(
+  'srk 单题时间仍换算为秒',
+  timeBoard.rows.find((row) => row.name === '毫秒队')?.cells[0]?.timeSeconds === 600
+);
+
 console.log(`\n===== VP 核心逻辑：${pass} 通过 / ${fail} 失败 =====`);
 process.exit(fail ? 1 : 0);
+

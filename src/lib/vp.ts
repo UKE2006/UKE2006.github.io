@@ -143,20 +143,31 @@ export function dateFromIso(value: unknown): string | null {
   return match ? match[1] : null;
 }
 
-function parseTimeSeconds(time: unknown): number | null {
+function timeUnitToSeconds(value: number, unit: string): number {
+  const normalized = unit.trim().toLowerCase();
+  if (['s', 'sec', 'secs', 'second', 'seconds'].includes(normalized)) return value;
+  if (['ms', 'millisecond', 'milliseconds'].includes(normalized)) return value / 1000;
+  if (['min', 'mins', 'minute', 'minutes'].includes(normalized)) return value * 60;
+  if (['h', 'hr', 'hrs', 'hour', 'hours'].includes(normalized)) return value * 3600;
+  // 未知单位按秒处理，避免把毫秒/分钟再次放大
+  return value;
+}
+
+function timeToSeconds(time: unknown): number | null {
   if (!Array.isArray(time) || time.length < 2) return null;
   const value = asNumber(time[0]);
   if (value == null) return null;
-  const unit = asString(time[1]);
-  return unit === 's' ? Math.round(value) : Math.round(value * 60);
+  return timeUnitToSeconds(value, asString(time[1]));
+}
+
+function parseTimeSeconds(time: unknown): number | null {
+  const seconds = timeToSeconds(time);
+  return seconds == null ? null : Math.round(seconds);
 }
 
 function minutesFromScoreTime(time: unknown): number | null {
-  if (!Array.isArray(time) || time.length < 2) return null;
-  const value = asNumber(time[0]);
-  if (value == null) return null;
-  const unit = asString(time[1]);
-  return Math.round(unit === 's' ? value / 60 : value);
+  const seconds = timeToSeconds(time);
+  return seconds == null ? null : Math.round(seconds / 60);
 }
 
 export function defaultMedalLines(

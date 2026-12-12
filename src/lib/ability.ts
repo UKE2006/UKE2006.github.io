@@ -452,7 +452,7 @@ function performanceOutcomeFor(
   const excess = average != null ? Math.max(0, penaltyMinutes - average) : 0;
   const penalty = PERFORMANCE_PENALTY_K * Math.max(0.04 * penaltyMinutes, excess);
 
-  return Math.max(0.4, 1 - penalty);
+  return Math.max(0.6, 1 - penalty);
 }
 
 /**
